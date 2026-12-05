@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { Lexador, AvaliadorSintatico } from '@designliquido/foles';
+import { BlocoDeclaracao } from '@designliquido/foles/declaracoes';
 
 export class FolesProvedorDobramento implements vscode.FoldingRangeProvider {
     provideFoldingRanges(documento: vscode.TextDocument, _context: vscode.FoldingContext, _token: vscode.CancellationToken): vscode.FoldingRange[] {
@@ -18,7 +19,7 @@ export class FolesProvedorDobramento implements vscode.FoldingRangeProvider {
 
             const ranges: vscode.FoldingRange[] = [];
             for (const declaracao of resultadoAvaliacao) {
-                if (declaracao.constructor.name === 'BlocoDeclaracao') {
+                if (declaracao instanceof BlocoDeclaracao) {
                     const bloco = declaracao as any;
                     if (bloco.seletores && bloco.seletores.length > 0) {
                         const linhaInicio = bloco.seletores[0].linha !== undefined ? bloco.seletores[0].linha : 0;

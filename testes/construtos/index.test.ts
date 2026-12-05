@@ -14,6 +14,10 @@ describe('ImportarBiblioteca', () => {
         expect(c.nomeBiblioteca).toBe('minha-lib');
     });
 
+    it('informa o tipo módulo, sem depender do nome da classe', () => {
+        expect(new ImportarBiblioteca(1, 1, 'lib').tipo).toBe('módulo');
+    });
+
     it('paraTexto retorna tag esperada', () => {
         const c = new ImportarBiblioteca(1, 1, 'lib');
         expect(c.paraTexto()).toBe('<importar-biblioteca />');
@@ -34,6 +38,10 @@ describe('ImportarBiblioteca', () => {
 });
 
 describe('ModuloDeclaracoes', () => {
+    it('informa o tipo módulo, sem depender do nome da classe', () => {
+        expect(new ModuloDeclaracoes(1, 1, []).tipo).toBe('módulo');
+    });
+
     it('construtor armazena campos corretamente', () => {
         const decls = [{ tipo: 'var' }] as any[];
         const m = new ModuloDeclaracoes(3, 99, decls);

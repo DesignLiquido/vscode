@@ -6,6 +6,11 @@ export class ModuloDeclaracoes implements ConstrutoInterface {
     hashArquivo: number;
     nomeModulo?: string;
     declaracoes: Declaracao[];
+    /**
+     * Tipo informado ao avaliador sintático do núcleo, que não identifica
+     * construtos pelo nome da classe (nomes mudam ao empacotar o código).
+     */
+    tipo = 'módulo';
 
     constructor(linha: number, hashArquivo: number, declaracoes: Declaracao[]) {
         this.linha = linha;
