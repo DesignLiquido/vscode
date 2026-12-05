@@ -4,6 +4,11 @@ export class ImportarBiblioteca implements ConstrutoInterface {
     linha: number;
     hashArquivo: number;
     nomeBiblioteca: string;
+    /**
+     * Tipo informado ao avaliador sintático do núcleo, que não identifica
+     * construtos pelo nome da classe (nomes mudam ao empacotar o código).
+     */
+    tipo = 'módulo';
 
     constructor(
         hashArquivo: number,

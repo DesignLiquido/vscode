@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { Lexador, AvaliadorSintatico } from '@designliquido/foles';
+import { BlocoDeclaracao, DeclaracaoVariavel } from '@designliquido/foles/declaracoes';
 
 export class FolesProvedorSimbolosDocumento implements vscode.DocumentSymbolProvider {
     provideDocumentSymbols(documento: vscode.TextDocument, _token: vscode.CancellationToken): vscode.DocumentSymbol[] {
@@ -18,7 +19,7 @@ export class FolesProvedorSimbolosDocumento implements vscode.DocumentSymbolProv
 
             const simbolos: vscode.DocumentSymbol[] = [];
             for (const declaracao of resultadoAvaliacao) {
-                if (declaracao.constructor.name === 'BlocoDeclaracao') {
+                if (declaracao instanceof BlocoDeclaracao) {
                     const bloco = declaracao as any;
                     if (bloco.seletores && bloco.seletores.length > 0) {
                         for (const seletor of bloco.seletores) {
@@ -31,7 +32,7 @@ export class FolesProvedorSimbolosDocumento implements vscode.DocumentSymbolProv
                     }
                     if (bloco.declaracoesAninhadas) {
                         for (const aninhada of bloco.declaracoesAninhadas) {
-                            if (aninhada.constructor.name === 'DeclaracaoVariavel') {
+                            if (aninhada instanceof DeclaracaoVariavel) {
                                 const dv = aninhada as any;
                                 if (dv.nome) {
                                     const linha = dv.linha !== undefined ? dv.linha : 0;
@@ -43,7 +44,7 @@ export class FolesProvedorSimbolosDocumento implements vscode.DocumentSymbolProv
                         }
                     }
                 }
-                if (declaracao.constructor.name === 'DeclaracaoVariavel') {
+                if (declaracao instanceof DeclaracaoVariavel) {
                     const dv = declaracao as any;
                     if (dv.nome) {
                         const linha = dv.linha !== undefined ? dv.linha : 0;
