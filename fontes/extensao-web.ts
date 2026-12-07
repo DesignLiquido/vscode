@@ -70,6 +70,7 @@ import { gerarFluxogramaWeb } from './visoes/fluxogramas/geracao-fluxogramas-web
 import { DeleguaProvedorAcoesCodigo } from './acoes-codigo/delegua-provedor-acoes-codigo';
 import { DeleguaProvedorDefinicao, ESQUEMA_DOCUMENTO_NATIVO, ProvedorDocumentoNativo } from './definicao';
 import { registrarAnalisadorSobDemanda } from './analise-codigo/garantia-analise';
+import { registrarReanaliseAoMudarDefinicoesModulos } from './configuracao/definicoes-modulos';
 import { DeleguaProvedorReferencias } from './referencias';
 import { DeleguaProvedorRenomeacao } from './renomeacao';
 
@@ -135,6 +136,7 @@ export function activate(context: vscode.ExtensionContext) {
     // Provedores que dependem da análise (documentação, definição, dicas) analisam
     // o documento quando o resultado não está na cache.
     registrarAnalisadorSobDemanda(documento => executarAnalises(documento, diagnosticosDelegua));
+    registrarReanaliseAoMudarDefinicoesModulos(context, documento => executarAnalises(documento, diagnosticosDelegua));
     context.subscriptions.push(
         vscode.workspace.registerTextDocumentContentProvider(ESQUEMA_DOCUMENTO_NATIVO, new ProvedorDocumentoNativo())
     );

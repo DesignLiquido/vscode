@@ -93,6 +93,10 @@ jest.mock('vscode', () => {
             workspaceFolders: [],
             textDocuments: [],
             getWorkspaceFolder: () => undefined,
+            // Configuração lida de `globalThis.configuracaoVscode`, por chave completa.
+            getConfiguration: (secao: string) => ({
+                get: (chave: string) => (globalThis as any).configuracaoVscode?.[`${secao}.${chave}`],
+            }),
             fs: {
                 readFile: async (uri: Uri) => fsNode.readFileSync(uri.fsPath),
                 stat: async (uri: Uri) => ({ type: fsNode.statSync(uri.fsPath).isDirectory() ? 2 : 1 }),
@@ -491,5 +495,49 @@ describe('origem nativa de classes estrangeiras', () => {
         const classe = await hover(3, 'Nativo');
         expect(classe).toContain('(classe estrangeira) Nativo');
         expect(classe).toContain('Classe estrangeira da biblioteca nativa `nativo`, com prefixo `saudacao_nativo_`.');
+    });
+});
+
+describe('definições de módulos configuradas no editor', () => {
+    beforeAll(async () => {
+        diretorio = fs.mkdtempSync(path.join(os.tmpdir(), 'delegua-definicoes-configuradas-'));
+        const arquivoDefinicoes = escrever('defs/llvm.json', [
+            JSON.stringify({
+                versaoFormato: 1,
+                realizacao: 'llvm',
+                modulos: {
+                    rede: {
+                        documentacao: 'Rede configurada.',
+                        membros: {
+                            pingar: { argumentos: [{ nome: 'hospedeiro', tipo: 'texto' }], tipoRetorno: 'lógico', documentacao: 'Verifica se o hospedeiro responde.' },
+                        },
+                    },
+                },
+            }),
+        ]);
+        (globalThis as any).configuracaoVscode = { 'delegua.definicoesModulos.caminhos': { llvm: arquivoDefinicoes } };
+        const caminho = escrever('principal.delegua', [
+            'var rede = importar("rede")',                           // 1
+            'var ok = rede.pingar("exemplo.com")',                   // 2
+        ]);
+        documento = criarDocumento(caminho);
+        linhas = documento.getText().split('\n');
+        registrarAnalisadorSobDemanda((doc) => executarAnalises(doc, colecaoDiagnosticos, semProjetoLiquido));
+        await executarAnalises(documento, colecaoDiagnosticos, semProjetoLiquido);
+    }, 60000);
+
+    afterAll(() => {
+        delete (globalThis as any).configuracaoVscode;
+        registrarAnalisadorSobDemanda(undefined);
+        fs.rmSync(diretorio, { recursive: true, force: true });
+    });
+
+    it('usa o arquivo configurado em vez das definições que acompanham a extensão', async () => {
+        const membro = await hover(2, 'pingar');
+        expect(membro).toContain('(rede) pingar(hospedeiro: texto): lógico');
+        expect(membro).toContain('Verifica se o hospedeiro responde.');
+        expect(await hover(1, 'rede')).toContain('Rede configurada.');
+        const dicas = await new DeleguaProvedorDicasInsercao().provideInlayHints(documento, null as any, {} as any);
+        expect(dicas.map((d: any) => `${d.position.line + 1}:${d.position.character} ${d.label}`)).toContain('2:6 : lógico');
     });
 });

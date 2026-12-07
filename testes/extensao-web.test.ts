@@ -27,6 +27,8 @@ jest.mock('vscode', () => ({
         onDidDeleteFiles: jest.fn(() => ({ dispose: jest.fn() })),
         onDidRenameFiles: jest.fn(() => ({ dispose: jest.fn() })),
         onDidChangeTextDocument: jest.fn(() => ({ dispose: jest.fn() })),
+
+        onDidChangeConfiguration: jest.fn(() => ({ dispose: jest.fn() })),
     },
     tasks: {
         registerTaskProvider: jest.fn(() => ({ dispose: jest.fn() })),
@@ -202,6 +204,8 @@ describe('Extensão Web', () => {
         (vscode.workspace.onDidDeleteFiles as jest.Mock).mockImplementation(() => criarDisposable());
         (vscode.workspace.onDidRenameFiles as jest.Mock).mockImplementation(() => criarDisposable());
         (vscode.workspace.onDidChangeTextDocument as jest.Mock).mockImplementation(() => criarDisposable());
+
+        (vscode.workspace.onDidChangeConfiguration as jest.Mock).mockImplementation(() => criarDisposable());
         (vscode.window.onDidChangeActiveTextEditor as jest.Mock).mockImplementation(() => criarDisposable());
         (vscode.languages.createDiagnosticCollection as jest.Mock).mockImplementation(() => ({
             delete: jest.fn(),

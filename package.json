@@ -1073,6 +1073,27 @@
                     "default": "preservar",
                     "description": "Delimitador padrão para literais de texto ao formatar código Delégua."
                 },
+                "delegua.definicoesModulos.caminhos": {
+                    "type": "object",
+                    "scope": "resource",
+                    "default": {},
+                    "additionalProperties": false,
+                    "properties": {
+                        "llvm": {
+                            "type": "string",
+                            "description": "Arquivo definicoes-modulos.json da realização llvm."
+                        },
+                        "cgd": {
+                            "type": "string",
+                            "description": "Arquivo definicoes-modulos.json da realização cgd."
+                        },
+                        "node": {
+                            "type": "string",
+                            "description": "Arquivo definicoes-modulos.json da realização node."
+                        }
+                    },
+                    "markdownDescription": "Arquivos `definicoes-modulos.json` usados para tipar e documentar bibliotecas (`importar(\"rede\")`), por realização. Prevalecem sobre o pacote da realização instalado no projeto e sobre as definições que acompanham a extensão. Caminhos relativos e `${workspaceFolder}` partem da pasta de trabalho. Exemplo: `{ \"llvm\": \"../delegua-llvm/definicoes-modulos.json\" }`."
+                },
                 "delegua.traducao.resultadoTraducao": {
                     "type": "string",
                     "enum": [

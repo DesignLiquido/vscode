@@ -14,6 +14,7 @@ import { AvaliadorSintaticoAnalise } from '../avaliacao-sintatica/avaliador-sint
 import { AnalisadorSemanticoPituguesLiquido } from '../analise-semantica/analisador-semantico-pitugues-liquido';
 import { AvaliadorSintaticoPituguesLiquido } from '../avaliacao-sintatica/avaliador-sintatico-pitugues-liquido';
 import { descobrirDefinicoes } from '../descobridor-definicoes';
+import { caminhosDefinicoesModulosConfigurados } from '../configuracao/definicoes-modulos';
 import { ESQUEMA_DOCUMENTO_NATIVO } from '../definicao/documento-nativo';
 import { verificarConfiguracaoLincones } from './verificar-lincones';
 import { validarLmht } from './validar-lmht';
@@ -129,7 +130,10 @@ export async function executarAnalises(
                 const lexador = new Lexador();
                 // Mesmo avaliador de importações do LSP, com bibliotecas e contexto Líquido.
                 const avaliadorComImportacao = new AvaliadorSintaticoAnalise(
-                    criarContextoImportacao(ambiente ?? ambienteVscode),
+                    {
+                        ...criarContextoImportacao(ambiente ?? ambienteVscode),
+                        caminhosDefinicoesModulos: caminhosDefinicoesModulosConfigurados(documento.uri),
+                    },
                     (documentoLsp && uriParaCaminho(documentoLsp.uri)) ?? documento.fileName.replace(/\\/g, '/')
                 );
                 contextoProjetoLiquido = await detectorProjetoLiquido(documento.uri);
