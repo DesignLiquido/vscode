@@ -80,6 +80,11 @@ jest.mock('vscode', () => {
             constructor(public position: any, public label: any, public kind: any) {}
         },
         InlayHintKind: { Type: 1, Parameter: 2 },
+        CompletionItem: class CompletionItem {
+            detail?: string;
+            constructor(public label: string, public kind?: number) {}
+        },
+        SnippetString: class SnippetString { constructor(public value: string) {} },
         Diagnostic: class Diagnostic { constructor(public range: any, public message: string, public severity: number) {} },
         DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
         DiagnosticTag: { Unnecessary: 1, Deprecated: 2 },
@@ -111,6 +116,7 @@ import { DeleguaProvedorDocumentacaoEmEditor } from '../fontes/documentacao-em-e
 import { DeleguaProvedorDefinicao } from '../fontes/definicao/delegua-provedor-definicao';
 import { ProvedorDocumentoNativo } from '../fontes/definicao/documento-nativo';
 import { DeleguaProvedorDicasInsercao } from '../fontes/dicas-insercao/delegua';
+import { DeleguaProvedorCompletude } from '../fontes/completude/delegua-provedor-completude';
 
 const semProjetoLiquido = async () => undefined;
 const colecaoDiagnosticos: any = { set: () => undefined };
@@ -121,6 +127,7 @@ let linhas: string[];
 
 function escrever(nome: string, conteudo: string[]): string {
     const caminho = path.join(diretorio, nome);
+    fs.mkdirSync(path.dirname(caminho), { recursive: true });
     fs.writeFileSync(caminho, conteudo.join('\n'));
     return caminho;
 }
@@ -137,6 +144,8 @@ function criarDocumento(caminho: string): any {
             ? linhasDocumento[intervalo.start.line].substring(intervalo.start.character, intervalo.end.character)
             : texto,
         lineCount: linhasDocumento.length,
+        offsetAt: (posicao: any) =>
+            linhasDocumento.slice(0, posicao.line).reduce((soma, linha) => soma + linha.length + 1, 0) + posicao.character,
         lineAt: (linha: any) => ({ text: linhasDocumento[typeof linha === 'number' ? linha : linha.line] ?? '' }),
         getWordRangeAtPosition: (posicao: any) => {
             const linha = linhasDocumento[posicao.line];
@@ -303,5 +312,80 @@ describe('integração dos provedores de Delégua com a análise real', () => {
     it('analisa de novo quando o resultado expirou da cache', async () => {
         expirarResultado(documento.uri.toString());
         expect(await hover(1, 'dobro')).toContain('dobro(x: inteiro): inteiro');
+    });
+});
+
+describe('membros de módulos de pacotes', () => {
+    /** Pacote `formato` instalado para uma realização. */
+    function instalarFormato(realizacao: string) {
+        escrever(`pacotes/${realizacao}/formato/pacoteca.jsonc`, [
+            `{ "nome": "formato", "realizacoes": ["${realizacao}"], "pontoDeEntrada": "formato.delegua" }`,
+        ]);
+        escrever(`pacotes/${realizacao}/formato/formato.delegua`, [
+            '/**',
+            ' * Envolve o texto em colchetes.',
+            ' */',
+            `funcao entreColchetes_${realizacao}(t: texto): texto {`,
+            '    retorna "[" + t + "]"',
+            '}',
+            '',
+            'funcao entreColchetes(t: texto): texto {',
+            '    retorna "[" + t + "]"',
+            '}',
+            '',
+            'classe Moldura {',
+            '    largura: inteiro',
+            '}',
+        ]);
+    }
+
+    beforeAll(async () => {
+        diretorio = fs.mkdtempSync(path.join(os.tmpdir(), 'delegua-pacotes-'));
+        instalarFormato('node');
+        instalarFormato('llvm');
+        const caminho = escrever('principal.delegua', [
+            'importar tudo como f de "formato"',                     // 1
+            'var m = importar("formato")',                           // 2
+            'escreva(f.entreColchetes("a"))',                        // 3
+            'escreva(m.entreColchetes_llvm("b"))',                   // 4
+            'var j = importar("json")',                              // 5
+            'm.',                                                    // 6
+        ]);
+        documento = criarDocumento(caminho);
+        linhas = documento.getText().split('\n');
+        registrarAnalisadorSobDemanda((doc) => executarAnalises(doc, colecaoDiagnosticos, semProjetoLiquido));
+        await executarAnalises(documento, colecaoDiagnosticos, semProjetoLiquido);
+    }, 60000);
+
+    afterAll(() => {
+        registrarAnalisadorSobDemanda(undefined);
+        fs.rmSync(diretorio, { recursive: true, force: true });
+    });
+
+    const arquivoLlvm = () => path.join(diretorio, 'pacotes', 'llvm', 'formato', 'formato.delegua').toLowerCase();
+
+    it('documenta membros de `tudo como` e de `importar(...)`, preferindo llvm', async () => {
+        expect(await hover(3, 'entreColchetes')).toContain('entreColchetes(t: texto): texto');
+        expect(await hover(4, 'entreColchetes_llvm')).toContain('Envolve o texto em colchetes.');
+    });
+
+    it('localiza membros no arquivo do pacote', async () => {
+        const local = await definicao(4, 'entreColchetes_llvm');
+        expect(local.uri.fsPath.toLowerCase()).toBe(arquivoLlvm());
+        expect(local.range.start).toEqual({ line: 3, character: 7 });
+        expect(local.range.end).toEqual({ line: 3, character: 26 });
+    });
+
+    it('completa os membros do módulo após o ponto', () => {
+        const itens = new DeleguaProvedorCompletude().provideCompletionItems(documento, new vscode.Position(5, 2), {} as any);
+        expect(itens.map((i: any) => i.label).sort()).toEqual(['Moldura', 'entreColchetes', 'entreColchetes_llvm']);
+    });
+
+    it('tipa importar de pacote como módulo e mantém bibliotecas', async () => {
+        const dicas = await new DeleguaProvedorDicasInsercao().provideInlayHints(documento, null as any, {} as any);
+        expect(dicas.map((d: any) => `${d.position.line + 1}:${d.position.character} ${d.label}`)).toEqual([
+            '2:5 : módulo',
+            '5:5 : módulo',
+        ]);
     });
 });

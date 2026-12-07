@@ -8,6 +8,7 @@ import primitivasTexto from '@designliquido/delegua/bibliotecas/primitivas-texto
 import primitivasVetor from '@designliquido/delegua/bibliotecas/primitivas-vetor';
 
 import { obterDefinicoesPorContexto } from '@designliquido/delegua-lsp/analise/cache-definicoes';
+import { localizarMembroModulo } from '@designliquido/delegua-lsp/capacidades/membros-modulos';
 import { formatarPrimitivas, funcoesNativasDelegua } from '../bibliotecas';
 import { obterClasseNativa } from '../bibliotecas/classes-nativas';
 import { primitivasMetodosLiquido, objetosEmRotaLiquido, metodosRespostaLiquido, metodosLinCones } from '../bibliotecas/primitivas-liquido';
@@ -77,6 +78,10 @@ export class DeleguaProvedorDocumentacaoEmEditor
         });
 
         if (textoAntesPalavra.trimEnd().endsWith('.')) {
+            const membroModulo = localizarMembroModulo(resultadoAnalise, textoAntesPalavra, palavra);
+            if (membroModulo) {
+                return await this.hoverMembroModulo(membroModulo);
+            }
             const tipoReceptor = resolverTipoReceptor(textoAntesPalavra, declaracoesDocumento, linhaAtual);
             return this.hoverPropriedadeClasse(palavra, textoAntesPalavra, linhaAtual, todasDeclaracoes)
                 ?? this.hoverMetodoDePrimitiva(palavra, tipoReceptor)
@@ -96,6 +101,35 @@ export class DeleguaProvedorDocumentacaoEmEditor
             ?? await this.hoverClasseDocumentada(palavra, todasDeclaracoes, documento.getText())
             ?? this.hoverClasseNativa(palavra, todasDeclaracoes)
             ?? this.hoverInterfaceDocumentada(palavra, todasDeclaracoes, documento.getText());
+    }
+
+    /**
+     * Membro de módulo de arquivo ou pacote (`m.membro`, com `m` vindo de
+     * `importar tudo como m de "pacote"` ou de `var m = importar("pacote")`).
+     */
+    private async hoverMembroModulo(membro: any): Promise<vscode.Hover | undefined> {
+        const nome: string = membro.simbolo.lexema;
+        const caminho: string | undefined = membro.caminhoArquivoDefinicao;
+        if (membro instanceof FuncaoDeclaracao) {
+            return this.hoverFuncaoOuMetodoDocumentado(nome, '', [membro]);
+        }
+        if (membro instanceof Classe) {
+            // Sem documentação na declaração, a classe a procura no arquivo do módulo.
+            return await this.hoverClasseDocumentada(nome, [membro], '');
+        }
+        if (membro instanceof InterfaceDeclaracao) {
+            const fonte = caminho ? await this.lerConteudoArquivo(caminho) : '';
+            return this.hoverInterfaceDocumentada(nome, [membro], fonte) ?? this.hoverAssinatura(`(interface) ${nome}`);
+        }
+        const tipo = desembrulharTipoFuncao(membro.tipo || 'qualquer');
+        const prefixo = membro instanceof Const ? '(constante)' : '(variável)';
+        return this.hoverAssinatura(`${prefixo} ${nome}: ${tipo}`);
+    }
+
+    private hoverAssinatura(assinatura: string): vscode.Hover {
+        const doc = new vscode.MarkdownString();
+        doc.appendCodeblock(assinatura, 'delegua');
+        return new vscode.Hover(doc);
     }
 
     /** `super`: referência à superclasse da classe em que está. */

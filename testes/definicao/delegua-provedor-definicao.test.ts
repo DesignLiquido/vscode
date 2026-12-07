@@ -103,7 +103,7 @@ describe('definicao/DeleguaProvedorDefinicao', () => {
         expect(await provedor.provideDefinition(criarDocumento(), { line: 5, character: 0 }, {})).toBeUndefined();
     });
 
-    it('converte Location do LSP, ajustando a coluna que começa em 1', async () => {
+    it('converte Location do LSP, cujas colunas já começam em 0', async () => {
         lspMock.proverDefinicao.mockReturnValue({
             uri: 'file:///definicao.delegua',
             range: { start: { line: 2, character: 8 }, end: { line: 2, character: 16 } },
@@ -111,8 +111,8 @@ describe('definicao/DeleguaProvedorDefinicao', () => {
 
         const resultado = await provedor.provideDefinition(criarDocumento(), posicaoDe(1, 'MeuErro'), {});
         expect(resultado.uri.toString()).toBe('file:///definicao.delegua');
-        expect(resultado.range.start).toEqual({ line: 2, character: 7 });
-        expect(resultado.range.end).toEqual({ line: 2, character: 15 });
+        expect(resultado.range.start).toEqual({ line: 2, character: 8 });
+        expect(resultado.range.end).toEqual({ line: 2, character: 16 });
     });
 
     it('passa documento e posição corretos para o LSP', async () => {

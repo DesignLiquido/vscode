@@ -9,13 +9,13 @@ import {
     RetornoLexadorInterface,
     SimboloInterface,
 } from "@designliquido/delegua";
-import { Const, FuncaoDeclaracao, Importar, Var } from "@designliquido/delegua/declaracoes";
+import { Importar } from "@designliquido/delegua/declaracoes";
 import { InformacaoElementoSintatico } from "@designliquido/delegua/informacao-elemento-sintatico";
 import tiposDeSimbolos from "@designliquido/delegua/tipos-de-simbolos/delegua";
 import {
     AvaliadorSintaticoComImportacao as AvaliadorSintaticoComImportacaoLsp,
     ContextoImportacaoInterface,
-    ehCaminhoRelativo,
+    ehNomePacote,
 } from "@designliquido/delegua-lsp/analise/avaliador-sintatico-com-importacao";
 
 import { ImportarBiblioteca } from "../construtos";
@@ -46,12 +46,6 @@ export class AvaliadorSintaticoAnalise
     contextoLiquidoHabilitado = false;
     diagnosticos?: vscode.DiagnosticCollection;
     protected definicoesPreCarregadas: { [nome: string]: Declaracao } = {};
-    /**
-     * Funções, variáveis e constantes importadas de outros arquivos. Não são tipos:
-     * só entram em `tiposDefinidosEmCodigo` depois da análise, para que a
-     * documentação e a definição as encontrem sem alterar a avaliação sintática.
-     */
-    protected declaracoesImportadas: { [nome: string]: Declaracao } = {};
 
     constructor(contexto: ContextoImportacaoInterface, caminhoArquivo: string | undefined) {
         super(contexto, caminhoArquivo);
@@ -59,13 +53,6 @@ export class AvaliadorSintaticoAnalise
 
     definirContextoLiquido(habilitado: boolean): void {
         this.contextoLiquidoHabilitado = habilitado;
-    }
-
-    protected override registrarNomeImportado(simbolo: SimboloInterface, declaracao: Declaracao): void {
-        super.registrarNomeImportado(simbolo, declaracao);
-        if (declaracao instanceof FuncaoDeclaracao || declaracao instanceof Var || declaracao instanceof Const) {
-            this.declaracoesImportadas[simbolo.lexema] = declaracao;
-        }
     }
 
     protected override criarAvaliadorModulo(caminhoAbsoluto: string): AvaliadorSintaticoComImportacaoLsp {
@@ -84,10 +71,11 @@ export class AvaliadorSintaticoAnalise
     }
 
     /**
-     * `var json = importar("json")`: bibliotecas recebem seus tipos; arquivos
-     * seguem o comportamento do núcleo.
+     * `var json = importar("json")`: bibliotecas recebem seus tipos. Arquivos e
+     * pacotes da Pacoteca instalados no projeto (que prevalecem sobre bibliotecas
+     * de mesmo nome) são resolvidos pelo avaliador do LSP, com tipo `módulo`.
      */
-    protected override async construtoImportar(): Promise<any> {
+    override async construtoImportar(): Promise<any> {
         const inicio = this.atual;
         this.consumir(tiposDeSimbolos.PARENTESE_ESQUERDO, "Esperado '(' após declaração.");
         const caminho = await this.expressao();
@@ -95,13 +83,26 @@ export class AvaliadorSintaticoAnalise
 
         const literalCaminho = caminho as Literal;
         const caminhoTexto = String(literalCaminho?.valor ?? '');
-        if (literalCaminho instanceof Literal && !ehCaminhoRelativo(caminhoTexto) && !caminhoTexto.endsWith('.delegua')) {
+        if (
+            literalCaminho instanceof Literal &&
+            this.ehImportacaoDeBiblioteca(caminhoTexto) &&
+            !(await this.ehPacoteInstalado(caminhoTexto))
+        ) {
             registrarBibliotecaDelegua(this, caminhoTexto);
             return new ImportarBiblioteca(literalCaminho.hashArquivo, literalCaminho.linha, caminhoTexto);
         }
 
         this.atual = inicio;
         return await super.construtoImportar();
+    }
+
+    /** Se há pacote da Pacoteca com esse nome instalado para o projeto do arquivo. */
+    protected async ehPacoteInstalado(nome: string): Promise<boolean> {
+        if (!this.caminhoArquivo || !ehNomePacote(nome)) {
+            return false;
+        }
+        const diretorio = this.contexto.ambiente.caminhos.dirname(this.caminhoArquivo);
+        return (await this.localizarPacote(nome, diretorio)) !== undefined;
     }
 
     override async finalizarChamada(entidadeChamada: ConstrutoInterface, tipoPrimitiva?: string | undefined): Promise<Chamada> {
@@ -185,12 +186,12 @@ export class AvaliadorSintaticoAnalise
         // Inclui o que quem chama registrou antes da análise (por exemplo, os
         // aliases do contexto Líquido), que o núcleo apagaria ao reiniciar os tipos.
         this.definicoesPreCarregadas = { ...this.definicoesPreCarregadas, ...this.tiposDefinidosEmCodigo };
-        this.declaracoesImportadas = {};
         const resultado = await super.analisar(retornoLexador, hashArquivo);
         // Declarações do arquivo prevalecem sobre as pré-carregadas de mesmo nome,
-        // e tipos prevalecem sobre funções, variáveis e constantes importadas.
+        // e tipos prevalecem sobre funções, variáveis e constantes importadas
+        // (registradas pelo avaliador do LSP durante a análise).
         this.tiposDefinidosEmCodigo = {
-            ...this.declaracoesImportadas,
+            ...Object.fromEntries(this.declaracoesImportadas),
             ...this.definicoesPreCarregadas,
             ...this.tiposDefinidosEmCodigo,
         };

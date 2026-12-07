@@ -115,15 +115,14 @@ export class DeleguaProvedorDefinicao implements vscode.DefinitionProvider {
             ambienteVscode
         );
         if (localizacaoLsp) {
-            // O LSP usa a coluna do símbolo, que começa em 1, como se começasse em 0.
-            const ajuste = (coluna: number) => Math.max(0, coluna - 1);
+            // Inclui membros de módulos de arquivos e pacotes (`m.membro`).
             return new vscode.Location(
                 vscode.Uri.parse(localizacaoLsp.uri),
                 new vscode.Range(
                     localizacaoLsp.range.start.line,
-                    ajuste(localizacaoLsp.range.start.character),
+                    localizacaoLsp.range.start.character,
                     localizacaoLsp.range.end.line,
-                    ajuste(localizacaoLsp.range.end.character)
+                    localizacaoLsp.range.end.character
                 )
             );
         }
