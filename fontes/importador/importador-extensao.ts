@@ -26,6 +26,58 @@ function possuiExtensao(caminho: string): boolean {
 }
 
 /**
+ * Indica se o caminho de importação é o nome de um pacote da Pacoteca
+ * (por exemplo, `importar { Sondagem } de "sondagem"`).
+ */
+export function ehNomePacote(caminho: string): boolean {
+    return /^[a-z0-9][a-z0-9-]*$/i.test(caminho);
+}
+
+/**
+ * Nenhum pacote da Pacoteca com o nome importado foi encontrado. O nome pode
+ * ser uma biblioteca resolvida em tempo de execução (por exemplo, `json`), de
+ * modo que quem importa decide se isso é um erro.
+ */
+export class PacoteNaoEncontradoErro extends Error {
+    constructor(public readonly nomePacote: string, diretorioBase: string) {
+        super(`pacote '${nomePacote}' não encontrado em pacotes/<realização>/${nomePacote} a partir de '${diretorioBase}'.`);
+        this.name = 'PacoteNaoEncontradoErro';
+    }
+}
+
+/**
+ * Remove comentários `//` e `/* *\/` de um texto JSONC, preservando textos entre aspas.
+ */
+function removerComentariosJsonc(texto: string): string {
+    let resultado = '';
+    let emTexto = false;
+    for (let i = 0; i < texto.length; i++) {
+        const caractere = texto[i];
+        if (emTexto) {
+            resultado += caractere;
+            if (caractere === '\\') {
+                resultado += texto[++i] ?? '';
+            } else if (caractere === '"') {
+                emTexto = false;
+            }
+        } else if (caractere === '"') {
+            emTexto = true;
+            resultado += caractere;
+        } else if (caractere === '/' && texto[i + 1] === '/') {
+            while (i < texto.length && texto[i] !== '\n') i++;
+            resultado += '\n';
+        } else if (caractere === '/' && texto[i + 1] === '*') {
+            i += 2;
+            while (i < texto.length && !(texto[i] === '*' && texto[i + 1] === '/')) i++;
+            i++;
+        } else {
+            resultado += caractere;
+        }
+    }
+    return resultado;
+}
+
+/**
  * Diferentemente do importador de `delegua-node`, este importador
  * não depende das bibliotecas `fs` e `os` do Node.js.
  * A leitura dos arquivos espera um adaptador do próprio ambiente do VSCode,
@@ -59,6 +111,14 @@ export class ImportadorExtensao implements ImportadorInterface<SimboloInterface>
             ) {
                 fileUri = vscode.Uri.file(nomeArquivo);
             }
+            // Nome de pacote da Pacoteca, instalado em `pacotes/<realização>/<nome>`
+            else if (ehNomePacote(nomeArquivo) && this.diretorioBase) {
+                const pontoDeEntrada = await this.localizarPacotePacoteca(nomeArquivo, this.diretorioBase);
+                if (!pontoDeEntrada) {
+                    throw new PacoteNaoEncontradoErro(nomeArquivo, this.diretorioBase);
+                }
+                fileUri = pontoDeEntrada;
+            }
             // Caso contrário, trata como caminho relativo
             else {
                 if (this.diretorioBase) {
@@ -87,7 +147,11 @@ export class ImportadorExtensao implements ImportadorInterface<SimboloInterface>
             const separador = caminhoResolvido.lastIndexOf('/') !== -1 ? '/' : '\\';
             this.diretorioBase = caminhoResolvido.substring(0, caminhoResolvido.lastIndexOf(separador));
 
-            const hashArquivo = cyrb53(nomeArquivo.toLowerCase());
+            // O hash vem do caminho absoluto: o mesmo arquivo tem o mesmo hash
+            // qualquer que seja o caminho relativo usado para importá-lo, e
+            // arquivos distintos importados como "./modulo" não colidem. É também
+            // o esquema usado pelo depurador para pontos de parada.
+            const hashArquivo = cyrb53(caminhoResolvido.toLowerCase());
             this.conteudoArquivosAbertos[hashArquivo] = conteudoArquivo;
 
             const retornoLexador = this.lexador.mapear(conteudoArquivo, hashArquivo);
@@ -100,7 +164,57 @@ export class ImportadorExtensao implements ImportadorInterface<SimboloInterface>
                 retornoLexador
             } as RetornoImportador<SimboloInterface>;
         } catch (erro: any) {
+            if (erro instanceof PacoteNaoEncontradoErro) {
+                throw erro;
+            }
             throw new Error(`Erro ao importar arquivo '${nomeArquivo}': ${erro.message}`);
+        }
+    }
+
+    /**
+     * Procura o pacote `nome` em `pacotes/<realização>/<nome>/pacoteca.jsonc`, subindo
+     * a partir de `diretorioInicial`, como faz a Pacoteca. Qualquer realização serve,
+     * pois o editor não sabe para qual delas o projeto está sendo construído.
+     * @returns A URI do ponto de entrada (`pontoDeEntrada` do manifesto, ou `<nome>.delegua`).
+     */
+    private async localizarPacotePacoteca(nome: string, diretorioInicial: string): Promise<vscode.Uri | undefined> {
+        let atual = vscode.Uri.file(diretorioInicial);
+        for (;;) {
+            const diretorioPacotes = vscode.Uri.joinPath(atual, 'pacotes');
+            let realizacoes: [string, vscode.FileType][] = [];
+            try {
+                realizacoes = await vscode.workspace.fs.readDirectory(diretorioPacotes);
+            } catch {
+                realizacoes = [];
+            }
+
+            for (const [realizacao, tipo] of realizacoes) {
+                if (tipo !== vscode.FileType.Directory) {
+                    continue;
+                }
+                const diretorioPacote = vscode.Uri.joinPath(diretorioPacotes, realizacao, nome);
+                let manifesto: any;
+                try {
+                    const conteudo = Buffer.from(
+                        await vscode.workspace.fs.readFile(vscode.Uri.joinPath(diretorioPacote, 'pacoteca.jsonc'))
+                    ).toString('utf8');
+                    manifesto = JSON.parse(removerComentariosJsonc(conteudo));
+                } catch {
+                    continue;
+                }
+
+                const pontoDeEntrada = String(manifesto?.pontoDeEntrada ?? `${nome}.delegua`);
+                if (pontoDeEntrada.includes('..') || !pontoDeEntrada.endsWith('.delegua')) {
+                    continue;
+                }
+                return vscode.Uri.joinPath(diretorioPacote, ...pontoDeEntrada.split(/[\\/]/));
+            }
+
+            const pai = vscode.Uri.joinPath(atual, '..');
+            if (pai.fsPath === atual.fsPath) {
+                return undefined;
+            }
+            atual = pai;
         }
     }
 

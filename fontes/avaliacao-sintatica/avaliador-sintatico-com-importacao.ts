@@ -16,15 +16,22 @@ import {
     Var,
     Variavel
 } from "@designliquido/delegua";
+import { InterfaceDeclaracao } from "@designliquido/delegua/declaracoes";
 import { InformacaoElementoSintatico } from "@designliquido/delegua/informacao-elemento-sintatico";
 import { FuncaoPadrao } from "@designliquido/delegua/interpretador/estruturas";
 
 import tiposDeSimbolos from "@designliquido/delegua/tipos-de-simbolos/delegua";
 
 import { ImportarBiblioteca, ModuloDeclaracoes } from "../construtos";
-import { carregarBibliotecaDelegua, verificarModulosDelegua } from "../mecanismo-importacao-bibliotecas";
 import { ClasseDeModulo } from "../interpretador/estruturas";
+import {
+    componenteDeClasse,
+    componenteDeFuncaoPadrao,
+    registrarBibliotecaDelegua,
+    tiparChamadaDeModulo,
+} from "./tipagem-bibliotecas";
 import { ehCaminhoRelativo, ImportadorExtensao } from "../importador";
+import { PacoteNaoEncontradoErro } from "../importador/importador-extensao";
 
 /**
  * Importações de arquivos Delégua: caminhos terminados em `.delegua` ou
@@ -60,144 +67,21 @@ export class AvaliadorSintaticoComImportacao extends AvaliadorSintatico {
 
     override async finalizarChamada(entidadeChamada: ConstrutoInterface, tipoPrimitiva?: string | undefined): Promise<Chamada> {
         const chamadaResolvida = await super.finalizarChamada(entidadeChamada, tipoPrimitiva);
-        if (chamadaResolvida.entidadeChamada instanceof AcessoMetodo && chamadaResolvida.entidadeChamada.objeto.tipo === 'módulo') {
-            // Espera-se que o módulo esteja devidamente registrado.
-            const entidadeChamadaResolvida = chamadaResolvida.entidadeChamada as AcessoMetodo;
-            const objetoEntidadeChamada = (entidadeChamadaResolvida.objeto as any);
-            if (objetoEntidadeChamada && objetoEntidadeChamada.simbolo.lexema in this.primitivasConhecidas) {
-                const moduloCorrespondente = this.primitivasConhecidas[objetoEntidadeChamada.simbolo.lexema];
-                if (entidadeChamadaResolvida.nomeMetodo in moduloCorrespondente) {
-                    const tipoResolvido = moduloCorrespondente[entidadeChamadaResolvida.nomeMetodo].tipo;
-                    entidadeChamadaResolvida.tipoRetornoMetodo = tipoResolvido;
-                    chamadaResolvida.tipo = tipoResolvido;
-                }
-            }
-        }
-
+        tiparChamadaDeModulo(this, chamadaResolvida);
         return chamadaResolvida;
     }
 
     protected importarFuncaoPadraoComoComponente(dadosComponente: any, nomeComponente: string) {
-        const dadosComponenteResolvido = dadosComponente as FuncaoPadrao;
-        const componente = new InformacaoElementoSintatico(
-            nomeComponente,
-            dadosComponenteResolvido.tipoRetorno || 'qualquer',
-            true,
-            []
-        );
-
-        if (dadosComponenteResolvido.argumentos) {
-            for (const argumento of dadosComponenteResolvido.argumentos) {
-                const elemento = new InformacaoElementoSintatico(argumento.nome, argumento.tipo);
-                componente.subElementos.push(elemento as any);
-            }
-        }
-
-        return componente;
+        return componenteDeFuncaoPadrao(dadosComponente as FuncaoPadrao, nomeComponente);
     }
 
     protected criarComponenteDeClasse(nomeModulo: string, nome: string, classe: any): InformacaoElementoSintatico {
-        const componente = new InformacaoElementoSintatico(nome, 'classe', false, []);
-
-        // Processar métodos
-        if (classe.metodos) {
-            for (const [nomeMetodo, dadosMetodo] of Object.entries(classe.metodos)) {
-                if (dadosMetodo instanceof FuncaoPadrao) {
-                    const metodo = dadosMetodo as FuncaoPadrao;
-                    const elemMetodo = new InformacaoElementoSintatico(
-                        nomeMetodo,
-                        metodo.tipoRetorno || 'qualquer',
-                        true,
-                        []
-                    );
-
-                    if (metodo.argumentos) {
-                        for (const arg of metodo.argumentos) {
-                            const argElem = new InformacaoElementoSintatico(
-                                arg.nome,
-                                arg.tipo
-                            );
-                            elemMetodo.subElementos.push(argElem as any);
-                        }
-                    }
-
-                    componente.subElementos.push(elemMetodo as any);
-                } else if (dadosMetodo instanceof ClasseDeModulo) {
-                    // Método que retorna/é uma classe de módulo: recursão
-                    const componenteDeClasseDerivado = this.criarComponenteDeClasse(nomeModulo, nomeMetodo, dadosMetodo);
-                    this.primitivasConhecidas[nomeModulo][nomeMetodo] = componenteDeClasseDerivado;
-                    componente.subElementos.push(componenteDeClasseDerivado as any);
-                } else {
-                    // Caso genérico: tentar inferir tipo
-                    const tipoMetodo = (dadosMetodo && (dadosMetodo as any).tipoRetorno) || 'qualquer';
-                    componente.subElementos.push(
-                        new InformacaoElementoSintatico(nomeMetodo, tipoMetodo, true, []) as any
-                    );
-                }
-            }
-        }
-
-        // Processar propriedades
-        if (classe.propriedades) {
-            for (const [nomeProp, dadosProp] of Object.entries(classe.propriedades)) {
-                if (dadosProp instanceof ClasseDeModulo) {
-                    const nested = this.criarComponenteDeClasse(nomeModulo, nomeProp, dadosProp);
-                    // Registrar a classe interna também nas primitivas do módulo
-                    this.primitivasConhecidas[nomeModulo][nomeProp] = nested;
-                    componente.subElementos.push(nested as any);
-                } else {
-                    // Se for um descriptor simples ou tipo primitivo
-                    const tipoProp = (dadosProp && (dadosProp as any).tipo) || (typeof dadosProp === 'string' ? dadosProp : 'qualquer');
-                    componente.subElementos.push(
-                        new InformacaoElementoSintatico(nomeProp, tipoProp, false, []) as any
-                    );
-                }
-            }
-        }
-
-        return componente;
-    };
+        return componenteDeClasse(this, nomeModulo, nome, classe);
+    }
 
     protected importarBibliotecaNode(literalCaminho: Literal): ImportarBiblioteca {
         const caminhoTexto = String(literalCaminho.valor);
-        const bibliotecaResolvida = verificarModulosDelegua(caminhoTexto);
-        if (bibliotecaResolvida) {
-            try {
-                const moduloResolvido = carregarBibliotecaDelegua(bibliotecaResolvida as string);
-
-                this.primitivasConhecidas[caminhoTexto] = {};
-                for (const [nomeComponente, dadosComponente] of Object.entries(moduloResolvido.componentes)) {
-                    // TODO: Verificar se sempre é o caso de ser função padrão.
-                    let componente;
-                    if (dadosComponente instanceof FuncaoPadrao) {
-                        componente = this.importarFuncaoPadraoComoComponente(dadosComponente, nomeComponente);
-                    } else if (dadosComponente instanceof ClasseDeModulo) {
-                        const classeModulo = dadosComponente as ClasseDeModulo;
-
-                        componente = this.criarComponenteDeClasse(caminhoTexto, nomeComponente, classeModulo);
-                        // Registrar também a própria classe (a atribuição ao mapa acontece mais adiante,
-                        // mas garantir que exista agora caso recursão precise dela)
-                        this.primitivasConhecidas[caminhoTexto] = this.primitivasConhecidas[caminhoTexto] || {};
-                        this.primitivasConhecidas[caminhoTexto][nomeComponente] = componente;
-                        this.tiposDefinidosPorBibliotecas[nomeComponente] = classeModulo;
-
-                    } else {
-                        throw this.erro({
-                            hashArquivo: literalCaminho.hashArquivo, linha: literalCaminho.linha
-                        } as SimboloInterface,
-                            `Tipo de importação inválida: ${JSON.stringify(dadosComponente)}.`
-                        );
-                    }
-
-                    this.primitivasConhecidas[caminhoTexto][nomeComponente] = componente;
-                }
-            } catch {
-                // Biblioteca reconhecida mas não carregável neste ambiente (ex.: extensão VSCode
-                // ainda não oferece implementação para o módulo). Segue sem validação rica de
-                // tipos/métodos para essa importação, em vez de abortar a análise sintática inteira.
-                delete this.primitivasConhecidas[caminhoTexto];
-            }
-        }
+        registrarBibliotecaDelegua(this, caminhoTexto);
 
         return new ImportarBiblioteca(
             literalCaminho.hashArquivo,
@@ -209,10 +93,20 @@ export class AvaliadorSintaticoComImportacao extends AvaliadorSintatico {
     protected async logicaComumImportacaoModulo(literalCaminho: Literal, simboloReferencia: SimboloInterface): Promise<ModuloDeclaracoes> {
         const caminhoTexto = String(literalCaminho.valor);
         const diretorioBaseAnterior = this.importador.diretorioBase;
-        const resultadoImportacao = await this.importador.importar(
-            caminhoTexto,
-            literalCaminho.hashArquivo
-        );
+        let resultadoImportacao: Awaited<ReturnType<ImportadorExtensao['importar']>>;
+        try {
+            resultadoImportacao = await this.importador.importar(
+                caminhoTexto,
+                literalCaminho.hashArquivo
+            );
+        } catch (erro: any) {
+            this.importador.diretorioBase = diretorioBaseAnterior;
+            if (erro instanceof PacoteNaoEncontradoErro) {
+                throw erro;
+            }
+            // Sem símbolo, o erro não teria localização e não seria mostrado no editor.
+            throw this.erro(simboloReferencia, erro?.message ?? String(erro));
+        }
 
         // Havendo erros no lexador, levantamos um erro de avaliação sintática na
         // importação.
@@ -251,6 +145,14 @@ export class AvaliadorSintaticoComImportacao extends AvaliadorSintatico {
 
         for (const definicaoClasse of definicoesClasse) {
             this.tiposDefinidosEmCodigo[definicaoClasse.simbolo.lexema] = definicaoClasse;
+        }
+
+        // Classes que o módulo importou (por exemplo, o tipo de uma propriedade de
+        // uma classe importada) também precisam ser conhecidas para inferir membros.
+        for (const [nome, declaracao] of Object.entries(avaliadorSintaticoModulo.tiposDefinidosEmCodigo)) {
+            if (declaracao instanceof Classe && !(nome in this.tiposDefinidosEmCodigo)) {
+                this.tiposDefinidosEmCodigo[nome] = declaracao;
+            }
         }
 
         // Referências de funções registradas no avaliador sintático do módulo importado
@@ -331,6 +233,12 @@ export class AvaliadorSintaticoComImportacao extends AvaliadorSintatico {
                     break;
                 case Comentario:
                     continue;
+                case InterfaceDeclaracao:
+                    const declaracaoInterface = declaracao as InterfaceDeclaracao;
+                    if (declaracaoInterface.simbolo.lexema === nome) {
+                        return [declaracaoInterface.simbolo.lexema, declaracaoInterface];
+                    }
+                    break;
                 case Const:
                     const declaracaoConst = declaracao as Const;
                     if (declaracaoConst.simbolo.lexema === nome) {
@@ -369,6 +277,42 @@ export class AvaliadorSintaticoComImportacao extends AvaliadorSintatico {
      */
     override async declaracaoImportar(): Promise<any> {
         const declaracaoResolvida = await super.declaracaoImportar();
+        try {
+            return await this.resolverImportacao(declaracaoResolvida);
+        } catch (erro: any) {
+            // Uma importação que não pode ser resolvida não deve desalinhar a análise
+            // do restante do arquivo: o erro é registrado e os nomes importados são
+            // declarados com tipo `qualquer`, sem gerar erros em cascata.
+            // Um nome sem pacote correspondente é tratado como biblioteca, sem erro.
+            if (!(erro instanceof PacoteNaoEncontradoErro)) {
+                this.erros.push(erro);
+            }
+            return this.declararImportacaoNaoResolvida(declaracaoResolvida);
+        }
+    }
+
+    protected declararImportacaoNaoResolvida(declaracaoResolvida: any): Const[] {
+        const literalCaminho = declaracaoResolvida.caminho as Literal;
+        const simbolos: SimboloInterface[] = declaracaoResolvida.simboloTudo
+            ? [declaracaoResolvida.simboloTudo]
+            : declaracaoResolvida.elementosImportacao || [];
+
+        return simbolos.map((simbolo) => {
+            this.pilhaEscopos.definirInformacoesVariavel(
+                simbolo.lexema,
+                new InformacaoElementoSintatico(simbolo.lexema, 'qualquer')
+            );
+            return new Const(
+                simbolo,
+                new Literal(literalCaminho.hashArquivo, Number(literalCaminho.linha), null),
+                'qualquer',
+                false,
+                []
+            );
+        });
+    }
+
+    protected async resolverImportacao(declaracaoResolvida: any): Promise<any> {
 
         const literalCaminho = declaracaoResolvida.caminho as Literal;
         if (declaracaoResolvida.simboloTudo !== null && declaracaoResolvida.simboloTudo !== undefined) {
@@ -432,6 +376,10 @@ export class AvaliadorSintaticoComImportacao extends AvaliadorSintatico {
             );
 
             this.tiposDefinidosEmCodigo[simboloImportacao.lexema] = declaracaoCorrespondente[1];
+            // Interfaces importadas precisam estar visíveis para `classe X implementa Interface`.
+            if (declaracaoCorrespondente[1] instanceof InterfaceDeclaracao) {
+                this.interfacesDeclaradas[simboloImportacao.lexema] = declaracaoCorrespondente[1];
+            }
 
             this.pilhaEscopos.definirInformacoesVariavel(
                 simboloImportacao.lexema,
