@@ -445,3 +445,51 @@ describe('membros de bibliotecas com definições publicadas', () => {
         ]);
     });
 });
+
+describe('origem nativa de classes estrangeiras', () => {
+    beforeAll(async () => {
+        diretorio = fs.mkdtempSync(path.join(os.tmpdir(), 'delegua-estrangeiras-'));
+        escrever('pacotes/llvm/saudacao/pacoteca.jsonc', [
+            '{ "nome": "saudacao", "realizacoes": ["llvm"], "pontoDeEntrada": "saudacao.delegua" }',
+        ]);
+        escrever('pacotes/llvm/saudacao/saudacao.delegua', [
+            '/** Funções da biblioteca de saudações. */',
+            '@definicao(biblioteca="nativo", prefixo="saudacao_nativo_")',
+            'classe estrangeira Nativo {',
+            '    /** Dobra o número. */',
+            '    dobro(x: inteiro): inteiro',
+            '    @definicao(simbolo="saudacao_triplo")',
+            '    triplo(x: inteiro): inteiro',
+            '}',
+        ]);
+        const caminho = escrever('principal.delegua', [
+            'importar { Nativo } de "saudacao"',                     // 1
+            'importar tudo como s de "saudacao"',                    // 2
+            'escreva(Nativo.dobro(2))',                              // 3
+            'escreva(s.Nativo.triplo(2))',                           // 4
+        ]);
+        documento = criarDocumento(caminho);
+        linhas = documento.getText().split('\n');
+        registrarAnalisadorSobDemanda((doc) => executarAnalises(doc, colecaoDiagnosticos, semProjetoLiquido));
+        await executarAnalises(documento, colecaoDiagnosticos, semProjetoLiquido);
+    }, 60000);
+
+    afterAll(() => {
+        registrarAnalisadorSobDemanda(undefined);
+        fs.rmSync(diretorio, { recursive: true, force: true });
+    });
+
+    it('mostra o símbolo C e a biblioteca de métodos', async () => {
+        const dobro = await hover(3, 'dobro');
+        expect(dobro).toContain('(Nativo) dobro(x: inteiro): inteiro');
+        expect(dobro).toContain('Dobra o número.');
+        expect(dobro).toContain('Função nativa `saudacao_nativo_dobro`, da biblioteca `nativo`.');
+        expect(await hover(4, 'triplo')).toContain('Função nativa `saudacao_triplo`, da biblioteca `nativo`.');
+    });
+
+    it('mostra biblioteca e prefixo na classe estrangeira', async () => {
+        const classe = await hover(3, 'Nativo');
+        expect(classe).toContain('(classe estrangeira) Nativo');
+        expect(classe).toContain('Classe estrangeira da biblioteca nativa `nativo`, com prefixo `saudacao_nativo_`.');
+    });
+});
