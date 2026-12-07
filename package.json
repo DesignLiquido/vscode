@@ -925,8 +925,7 @@
                         "title": "Crie um projeto Líquido",
                         "description": "Use o comando para criar a estrutura inicial do seu projeto.\n\n[Criar novo projeto](command:extension.designliquido.liquido.novo)",
                         "media": {
-                            "markdown": "recursos/passos-a-passos/liquido/liquido-passo-01.md",
-                            "altText": "Criação de projeto Líquido"
+                            "markdown": "recursos/passos-a-passos/liquido/liquido-passo-01.md"
                         }
                     },
                     {
@@ -934,8 +933,7 @@
                         "title": "Configure o arquivo .delprops",
                         "description": "Abra 'configuracao.delprops' e defina nome, versão, roteador, banco de dados, autenticação e estilos.\n\nA extensão oferece preenchimento automático e documentação ao passar o mouse sobre cada propriedade.",
                         "media": {
-                            "markdown": "recursos/passos-a-passos/liquido/liquido-passo-02.md",
-                            "altText": "Configuração .delprops"
+                            "markdown": "recursos/passos-a-passos/liquido/liquido-passo-02.md"
                         }
                     },
                     {
@@ -943,8 +941,7 @@
                         "title": "Crie uma rota",
                         "description": "Crie um arquivo '.delegua' em 'fontes/rotas/' e defina endpoints da API com 'liquido.rotaGet' e 'liquido.rotaPost'.\n\nDica: digite 'liquido.' para ver todas as funções disponíveis com preenchimento automático.",
                         "media": {
-                            "markdown": "recursos/passos-a-passos/liquido/liquido-passo-03.md",
-                            "altText": "Criação de rota"
+                            "markdown": "recursos/passos-a-passos/liquido/liquido-passo-03.md"
                         }
                     },
                     {
@@ -952,8 +949,7 @@
                         "title": "Crie visões com LMHT e FolEs",
                         "description": "Use LMHT ('.lmht') para templates HTML e FolEs ('.foles') para CSS em português.\n\nAmbas as linguagens têm realce de sintaxe e snippets na extensão.",
                         "media": {
-                            "markdown": "recursos/passos-a-passos/liquido/liquido-passo-04.md",
-                            "altText": "Visões LMHT e FolEs"
+                            "markdown": "recursos/passos-a-passos/liquido/liquido-passo-04.md"
                         }
                     },
                     {
@@ -961,8 +957,7 @@
                         "title": "Inicie o servidor de desenvolvimento",
                         "description": "Com tudo configurado, inicie o servidor.\n\n[▶️ Iniciar servidor](command:extension.designliquido.liquido.servidor)\n\nO servidor recarrega automaticamente ao alterar arquivos.",
                         "media": {
-                            "markdown": "recursos/passos-a-passos/liquido/liquido-passo-05.md",
-                            "altText": "Servidor de desenvolvimento"
+                            "markdown": "recursos/passos-a-passos/liquido/liquido-passo-05.md"
                         }
                     },
                     {

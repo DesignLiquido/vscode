@@ -58,6 +58,19 @@
 			"preLaunchTask": "npm: watch"
         },
         {
+            "name": "Depurar Extensão no VSCode (pacote-delegua)",
+            "type": "extensionHost",
+            "request": "launch",
+            "args": [
+                "--extensionDevelopmentPath=${workspaceFolder}",
+                "D:\\Delegua\\pacote-delegua"
+            ],
+			"outFiles": [
+			 	"${workspaceFolder}/dist/**/*.js"
+			],
+			"preLaunchTask": "npm: watch"
+        },
+        {
             "name": "Depurar Extensão no VSCode (testes-liquido)",
             "type": "extensionHost",
             "request": "launch",
