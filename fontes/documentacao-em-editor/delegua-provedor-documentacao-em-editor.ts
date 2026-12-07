@@ -7,21 +7,27 @@ import primitivasNumero from '@designliquido/delegua/bibliotecas/primitivas-nume
 import primitivasTexto from '@designliquido/delegua/bibliotecas/primitivas-texto';
 import primitivasVetor from '@designliquido/delegua/bibliotecas/primitivas-vetor';
 
-import { obterResultado } from '@designliquido/delegua-lsp/analise/cache-analise';
 import { obterDefinicoesPorContexto } from '@designliquido/delegua-lsp/analise/cache-definicoes';
 import { formatarPrimitivas, funcoesNativasDelegua } from '../bibliotecas';
+import { obterClasseNativa } from '../bibliotecas/classes-nativas';
 import { primitivasMetodosLiquido, objetosEmRotaLiquido, metodosRespostaLiquido, metodosLinCones } from '../bibliotecas/primitivas-liquido';
+import { obterResultadoAnalise } from '../analise-codigo/garantia-analise';
+import {
+    CategoriaPrimitiva,
+    categoriaPrimitivaDoTipo,
+    desembrulharTipoFuncao,
+    resolverTipoNome,
+    resolverTipoReceptor,
+    superClasseNaLinha,
+} from '../analise-codigo/resolucao-tipos';
 import { extrairTextoDocumentacao, formatarDocumentacaoDocumentario } from './formatador-documentacao';
 
-const primitivasDicionarioFormatadas = formatarPrimitivas(primitivasDicionario);
-const primitivasNumeroFormatadas = formatarPrimitivas(primitivasNumero);
-const primitivasTextoFormatadas = formatarPrimitivas(primitivasTexto);
-const primitivasVetorFormatadas = formatarPrimitivas(primitivasVetor);
-
-function desembrulharTipoFuncao(tipo: string): string {
-    const correspondencia = tipo?.match(/^função<(.+)>$/);
-    return correspondencia ? correspondencia[1] : tipo;
-}
+const primitivasFormatadasPorCategoria: { [categoria in CategoriaPrimitiva]: ReturnType<typeof formatarPrimitivas> } = {
+    dicionario: formatarPrimitivas(primitivasDicionario),
+    numero: formatarPrimitivas(primitivasNumero),
+    texto: formatarPrimitivas(primitivasTexto),
+    vetor: formatarPrimitivas(primitivasVetor),
+};
 
 /**
  * Provedor de documentação para `hover` (ponteiro do _mouse_ por cima do elemento de código.)
@@ -34,20 +40,21 @@ export class DeleguaProvedorDocumentacaoEmEditor
         posicao: vscode.Position,
         _token: vscode.CancellationToken
     ): Promise<vscode.Hover | undefined> {
-        const resultadoAnalise = obterResultado(documento.uri.toString());
         const intervalo = documento.getWordRangeAtPosition(posicao);
         if (!intervalo) {
             return undefined;
         }
+        const resultadoAnalise = await obterResultadoAnalise(documento);
 
         const eContextoLiquido = /[\\\/]rotas[\\\/]/i.test(documento.uri.fsPath);
         const palavra = documento.getText(intervalo);
         const linhaTexto = documento.lineAt(posicao).text;
-        const textoAntesPosicao = linhaTexto.substring(0, posicao.character);
         const textoAntesPalavra = linhaTexto.substring(0, intervalo.start.character);
+        const linhaAtual = posicao.line + 1;
+        const declaracoesDocumento: any[] = resultadoAnalise?.avaliadorSintatico?.declaracoes || [];
         const todasDeclaracoes = [
             ...(resultadoAnalise?.declaracoesPreCarregadas || []),
-            ...(resultadoAnalise?.avaliadorSintatico?.declaracoes || [])
+            ...declaracoesDocumento
         ];
 
         const declaracoesPertinentes = todasDeclaracoes.flatMap(declaracao => {
@@ -70,20 +77,98 @@ export class DeleguaProvedorDocumentacaoEmEditor
         });
 
         if (textoAntesPalavra.trimEnd().endsWith('.')) {
-            return this.hoverPropriedadeClasse(palavra, textoAntesPalavra, posicao.line + 1, todasDeclaracoes)
-                ?? this.hoverMetodoDePrimitiva(textoAntesPosicao, palavra, declaracoesPertinentes)
+            const tipoReceptor = resolverTipoReceptor(textoAntesPalavra, declaracoesDocumento, linhaAtual);
+            return this.hoverPropriedadeClasse(palavra, textoAntesPalavra, linhaAtual, todasDeclaracoes)
+                ?? this.hoverMetodoDePrimitiva(palavra, tipoReceptor)
+                ?? this.hoverMembroClasseNativa(palavra, tipoReceptor, todasDeclaracoes)
                 ?? this.hoverMetodoDeObjetoLiquido(textoAntesPalavra, palavra, eContextoLiquido)
-                ?? this.hoverFuncaoOuMetodoDocumentado(palavra, textoAntesPalavra, todasDeclaracoes, posicao.line + 1, declaracoesPertinentes);
+                ?? this.hoverFuncaoOuMetodoDocumentado(palavra, textoAntesPalavra, todasDeclaracoes, linhaAtual, declaracoesPertinentes, tipoReceptor);
         }
 
-        return this.hoverVariavelParaCada(palavra, posicao.line + 1, todasDeclaracoes)
+        return this.hoverSuper(palavra, declaracoesDocumento, linhaAtual)
+            ?? this.hoverVariavelParaCada(palavra, linhaAtual, todasDeclaracoes)
             ?? this.hoverObjetoEmRotaLiquido(palavra, eContextoLiquido)
-            ?? this.hoverParametroFuncao(palavra, posicao.line + 1, todasDeclaracoes)
+            ?? this.hoverParametroFuncao(palavra, linhaAtual, todasDeclaracoes)
             ?? this.hoverFuncaoNativa(palavra)
-            ?? this.hoverFuncaoOuMetodoDocumentado(palavra, textoAntesPalavra, todasDeclaracoes, posicao.line + 1, declaracoesPertinentes)
+            ?? this.hoverFuncaoOuMetodoDocumentado(palavra, textoAntesPalavra, todasDeclaracoes, linhaAtual, declaracoesPertinentes)
+            ?? this.hoverVariavelLocal(palavra, declaracoesDocumento, linhaAtual)
             ?? this.hoverVariavelOuConstante(palavra, declaracoesPertinentes)
             ?? await this.hoverClasseDocumentada(palavra, todasDeclaracoes, documento.getText())
+            ?? this.hoverClasseNativa(palavra, todasDeclaracoes)
             ?? this.hoverInterfaceDocumentada(palavra, todasDeclaracoes, documento.getText());
+    }
+
+    /** `super`: referência à superclasse da classe em que está. */
+    private hoverSuper(palavra: string, declaracoesDocumento: any[], linhaAtual: number): vscode.Hover | undefined {
+        if (palavra !== 'super') {
+            return undefined;
+        }
+        const nomeSuperClasse = superClasseNaLinha(declaracoesDocumento, linhaAtual);
+        const doc = new vscode.MarkdownString();
+        doc.appendCodeblock(nomeSuperClasse ? `(palavra reservada) super: ${nomeSuperClasse}` : '(palavra reservada) super', 'delegua');
+        doc.appendMarkdown(
+            'Referência à superclasse da classe atual, usada dentro de métodos para acessar ' +
+            'membros herdados. `super.construtor(...)` chama o construtor da superclasse; ' +
+            '`super.metodo(...)` chama a versão do método definida na superclasse.'
+        );
+        if (nomeSuperClasse) {
+            doc.appendMarkdown(`\n\nNeste ponto, \`super\` se refere a \`${nomeSuperClasse}\`.`);
+        }
+        return new vscode.Hover(doc);
+    }
+
+    /** Classes nativas, como `Excecao` e `Objeto`, quando não há classe de mesmo nome no código. */
+    private hoverClasseNativa(palavra: string, todasDeclaracoes: any[]): vscode.Hover | undefined {
+        const classeNativa = obterClasseNativa(palavra);
+        if (!classeNativa || todasDeclaracoes.some(d => d instanceof Classe && d.simbolo?.lexema === palavra)) {
+            return undefined;
+        }
+        const membros = [
+            ...classeNativa.propriedades.map(p => `    ${p.assinatura}`),
+            ...classeNativa.metodos.map(m => `    ${m.assinatura}`),
+        ];
+        const doc = new vscode.MarkdownString();
+        doc.appendCodeblock(
+            membros.length ? `(classe nativa) ${palavra} {\n${membros.join('\n')}\n}` : `(classe nativa) ${palavra}`,
+            'delegua'
+        );
+        if (classeNativa.descricao) {
+            doc.appendMarkdown(classeNativa.descricao);
+        }
+        return new vscode.Hover(doc);
+    }
+
+    /** Membros de classes nativas, como `super.construtor` em uma classe que herda de `Excecao`. */
+    private hoverMembroClasseNativa(
+        palavra: string,
+        tipoReceptor: string | undefined,
+        todasDeclaracoes: any[]
+    ): vscode.Hover | undefined {
+        if (!tipoReceptor || todasDeclaracoes.some(d => d instanceof Classe && d.simbolo?.lexema === tipoReceptor)) {
+            return undefined;
+        }
+        const classeNativa = obterClasseNativa(tipoReceptor);
+        const membro = classeNativa && [...classeNativa.metodos, ...classeNativa.propriedades].find(m => m.nome === palavra);
+        if (!membro) {
+            return undefined;
+        }
+        const doc = new vscode.MarkdownString();
+        doc.appendCodeblock(`(${tipoReceptor}) ${membro.assinatura}`, 'delegua');
+        return new vscode.Hover(doc);
+    }
+
+    /** Variáveis e constantes locais da função ou método em que a posição está. */
+    private hoverVariavelLocal(palavra: string, declaracoesDocumento: any[], linhaAtual: number): vscode.Hover | undefined {
+        if (palavra === 'isto') {
+            return undefined;
+        }
+        const tipo = resolverTipoNome(declaracoesDocumento, palavra, linhaAtual);
+        if (!tipo || tipo === palavra) {
+            return undefined;
+        }
+        const doc = new vscode.MarkdownString();
+        doc.appendCodeblock(`${palavra}: ${tipo}`, 'delegua');
+        return new vscode.Hover(doc);
     }
 
     private hoverPropriedadeClasse(
@@ -259,44 +344,12 @@ export class DeleguaProvedorDocumentacaoEmEditor
         return new vscode.Hover(doc);
     }
 
-    private hoverMetodoDePrimitiva(
-        textoAntesPosicao: string,
-        palavra: string,
-        declaracoesPertinentes: { nome: string; tipo: string }[]
-    ): vscode.Hover | undefined {
-        const cadeiaTokens = textoAntesPosicao.trim().split(/[\s\(\)\[\]\{\};]+/).pop()?.split('.');
-        if (!cadeiaTokens || cadeiaTokens.length < 2) {
+    private hoverMetodoDePrimitiva(palavra: string, tipoReceptor: string | undefined): vscode.Hover | undefined {
+        const categoria = categoriaPrimitivaDoTipo(tipoReceptor);
+        if (!categoria) {
             return undefined;
         }
-
-        const objeto = cadeiaTokens[cadeiaTokens.length - 2];
-        const declaracao = declaracoesPertinentes.find(d => d.nome === objeto);
-        if (!declaracao) {
-            return undefined;
-        }
-
-        const mapaMetodos: Record<string, typeof primitivasDicionarioFormatadas> = {
-            'dicionario':   primitivasDicionarioFormatadas,
-            'dicionário':   primitivasDicionarioFormatadas,
-            'numero':       primitivasNumeroFormatadas,
-            'número':       primitivasNumeroFormatadas,
-            'texto':        primitivasTextoFormatadas,
-            'vetor':        primitivasVetorFormatadas,
-            'dicionario[]': primitivasVetorFormatadas,
-            'dicionário[]': primitivasVetorFormatadas,
-            'numero[]':     primitivasVetorFormatadas,
-            'número[]':     primitivasVetorFormatadas,
-            'logico[]':     primitivasVetorFormatadas,
-            'lógico[]':     primitivasVetorFormatadas,
-            'qualquer[]':   primitivasVetorFormatadas,
-            'texto[]':      primitivasVetorFormatadas,
-        };
-
-        const listaPrimitivas = mapaMetodos[declaracao.tipo];
-        if (!listaPrimitivas) {
-            return undefined;
-        }
-        const metodo = listaPrimitivas.find(m => m.nome === palavra);
+        const metodo = primitivasFormatadasPorCategoria[categoria].find(m => m.nome === palavra);
         if (!metodo) {
             return undefined;
         }
@@ -340,7 +393,8 @@ export class DeleguaProvedorDocumentacaoEmEditor
         textoAntesPalavra: string,
         todasDeclaracoes: any[],
         linhaAtual?: number,
-        declaracoesPertinentes?: { nome: string; tipo: string }[]
+        declaracoesPertinentes?: { nome: string; tipo: string }[],
+        tipoReceptorResolvido?: string
     ): vscode.Hover | undefined {
         const tiposEmCache = { ...obterDefinicoesPorContexto('normal'), ...obterDefinicoesPorContexto('liquido') };
         const declaracaoCache = tiposEmCache[palavra];
@@ -366,8 +420,9 @@ export class DeleguaProvedorDocumentacaoEmEditor
                 );
             }
 
-            if (!declaracaoFuncao && nomeReceptor !== 'isto' && linhaAtual !== undefined && declaracoesPertinentes) {
-                const tipo = this.resolverTipoReceptor(nomeReceptor, linhaAtual, todasDeclaracoes, declaracoesPertinentes);
+            if (!declaracaoFuncao && (tipoReceptorResolvido || (nomeReceptor !== 'isto' && linhaAtual !== undefined && declaracoesPertinentes))) {
+                const tipo = tipoReceptorResolvido
+                    ?? this.resolverTipoReceptor(nomeReceptor, linhaAtual!, todasDeclaracoes, declaracoesPertinentes!);
                 if (tipo) {
                     const todasComCache = [...todasDeclaracoes, ...Object.values(tiposEmCache)];
                     const classeTipo = todasComCache.find(

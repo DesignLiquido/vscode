@@ -1,0 +1,307 @@
+// @ts-nocheck - Mock do VSCode simplificado
+import { describe, it, expect, beforeAll, afterAll, jest } from '@jest/globals';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+
+/**
+ * Integração dos provedores de Delégua (documentação, definição e dicas de
+ * inserção) com a análise real: núcleo de Delégua, pipeline do LSP e caches
+ * reais. Apenas a API do VSCode é simulada, com leitura de arquivos pelo Node.
+ * As URIs seguem o formato do VSCode no Windows (`file:///d%3A/...`).
+ */
+jest.mock('vscode', () => {
+    const fsNode = require('fs');
+    const pathNode = require('path');
+    const normalizar = (caminho: string) => caminho.split(String.fromCharCode(92)).join('/');
+
+    class Uri {
+        fsPath: string;
+        path: string;
+        scheme: string;
+        constructor(caminho: string, esquema = 'file') {
+            this.scheme = esquema;
+            this.fsPath = esquema === 'file' ? pathNode.resolve(caminho) : caminho;
+            this.path = esquema === 'file' ? '/' + normalizar(this.fsPath).replace(/^\//, '') : caminho;
+        }
+        static file(caminho: string) { return new Uri(caminho); }
+        static parse(texto: string) {
+            const esquema = texto.match(/^([a-z-]+):/)?.[1] ?? 'file';
+            if (esquema !== 'file') {
+                return new Uri(texto.slice(esquema.length + 1), esquema);
+            }
+            return new Uri(decodeURIComponent(texto.replace(/^file:\/\/\/?/, '')));
+        }
+        static joinPath(base: Uri, ...partes: string[]) { return new Uri(pathNode.join(base.fsPath, ...partes)); }
+        with(mudancas: { path?: string }) {
+            return mudancas?.path ? new Uri(mudancas.path.replace(/^\/([a-zA-Z]:)/, '$1')) : this;
+        }
+        toString() {
+            if (this.scheme !== 'file') {
+                return `${this.scheme}:${this.path}`;
+            }
+            const caminho = normalizar(this.fsPath).replace(/^\//, '')
+                .replace(/^([A-Za-z]):/, (_: string, letra: string) => `${letra.toLowerCase()}%3A`);
+            return 'file:///' + caminho;
+        }
+    }
+
+    class Position { constructor(public line: number, public character: number) {} }
+    class Range {
+        start: any;
+        end: any;
+        constructor(a: any, b: any, c?: any, d?: any) {
+            if (typeof a === 'number') {
+                this.start = new Position(a, b);
+                this.end = new Position(c, d);
+            } else {
+                this.start = a;
+                this.end = b;
+            }
+        }
+    }
+    class MarkdownString {
+        value = '';
+        constructor(valor?: string) { this.value = valor || ''; }
+        appendCodeblock(codigo: string) { this.value += '\n```\n' + codigo + '\n```\n'; return this; }
+        appendMarkdown(texto: string) { this.value += texto; return this; }
+        appendText(texto: string) { this.value += texto; return this; }
+    }
+
+    return {
+        Uri,
+        Position,
+        Range,
+        MarkdownString,
+        Hover: class Hover { constructor(public contents: any) {} },
+        Location: class Location { constructor(public uri: any, public range: any) {} },
+        InlayHint: class InlayHint {
+            paddingLeft?: boolean;
+            constructor(public position: any, public label: any, public kind: any) {}
+        },
+        InlayHintKind: { Type: 1, Parameter: 2 },
+        Diagnostic: class Diagnostic { constructor(public range: any, public message: string, public severity: number) {} },
+        DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
+        DiagnosticTag: { Unnecessary: 1, Deprecated: 2 },
+        FileType: { File: 1, Directory: 2 },
+        workspace: {
+            workspaceFolders: [],
+            textDocuments: [],
+            getWorkspaceFolder: () => undefined,
+            fs: {
+                readFile: async (uri: Uri) => fsNode.readFileSync(uri.fsPath),
+                stat: async (uri: Uri) => ({ type: fsNode.statSync(uri.fsPath).isDirectory() ? 2 : 1 }),
+                readDirectory: async (uri: Uri) =>
+                    fsNode.readdirSync(uri.fsPath, { withFileTypes: true }).map((e: any) => [e.name, e.isDirectory() ? 2 : 1]),
+            },
+        },
+    };
+}, { virtual: true });
+
+// Os provedores devem ler os mesmos caches que a análise preenche.
+jest.unmock('@designliquido/delegua-lsp');
+jest.unmock('@designliquido/delegua-lsp/analise/cache-analise');
+jest.unmock('@designliquido/delegua-lsp/analise/cache-definicoes');
+
+import * as vscode from 'vscode';
+import { expirarResultado } from '@designliquido/delegua-lsp/analise/cache-analise';
+import { executarAnalises } from '../fontes/analise-codigo';
+import { registrarAnalisadorSobDemanda } from '../fontes/analise-codigo/garantia-analise';
+import { DeleguaProvedorDocumentacaoEmEditor } from '../fontes/documentacao-em-editor/delegua-provedor-documentacao-em-editor';
+import { DeleguaProvedorDefinicao } from '../fontes/definicao/delegua-provedor-definicao';
+import { ProvedorDocumentoNativo } from '../fontes/definicao/documento-nativo';
+import { DeleguaProvedorDicasInsercao } from '../fontes/dicas-insercao/delegua';
+
+const semProjetoLiquido = async () => undefined;
+const colecaoDiagnosticos: any = { set: () => undefined };
+
+let diretorio: string;
+let documento: any;
+let linhas: string[];
+
+function escrever(nome: string, conteudo: string[]): string {
+    const caminho = path.join(diretorio, nome);
+    fs.writeFileSync(caminho, conteudo.join('\n'));
+    return caminho;
+}
+
+function criarDocumento(caminho: string): any {
+    const texto = fs.readFileSync(caminho, 'utf8');
+    const linhasDocumento = texto.split('\n');
+    return {
+        uri: vscode.Uri.file(caminho),
+        fileName: caminho,
+        languageId: 'delegua',
+        version: 1,
+        getText: (intervalo?: any) => intervalo
+            ? linhasDocumento[intervalo.start.line].substring(intervalo.start.character, intervalo.end.character)
+            : texto,
+        lineCount: linhasDocumento.length,
+        lineAt: (linha: any) => ({ text: linhasDocumento[typeof linha === 'number' ? linha : linha.line] ?? '' }),
+        getWordRangeAtPosition: (posicao: any) => {
+            const linha = linhasDocumento[posicao.line];
+            const regex = /[\wÀ-ÿ]+/g;
+            let correspondencia: RegExpExecArray | null;
+            while ((correspondencia = regex.exec(linha))) {
+                const fim = correspondencia.index + correspondencia[0].length;
+                if (correspondencia.index <= posicao.character && posicao.character <= fim) {
+                    return new vscode.Range(posicao.line, correspondencia.index, posicao.line, fim);
+                }
+            }
+            return undefined;
+        },
+    };
+}
+
+/** Posição (a partir de 0) dentro da palavra na linha (a partir de 1). */
+function posicao(linha: number, palavra: string): any {
+    const coluna = linhas[linha - 1].indexOf(palavra);
+    if (coluna < 0) {
+        throw new Error(`'${palavra}' não está na linha ${linha}`);
+    }
+    return new vscode.Position(linha - 1, coluna + 1);
+}
+
+async function hover(linha: number, palavra: string): Promise<string | undefined> {
+    const resultado = await new DeleguaProvedorDocumentacaoEmEditor().provideHover(documento, posicao(linha, palavra), {} as any);
+    return resultado?.contents?.value;
+}
+
+async function definicao(linha: number, palavra: string): Promise<any> {
+    return await new DeleguaProvedorDefinicao().provideDefinition(documento, posicao(linha, palavra), {} as any);
+}
+
+describe('integração dos provedores de Delégua com a análise real', () => {
+    beforeAll(async () => {
+        diretorio = fs.mkdtempSync(path.join(os.tmpdir(), 'delegua-provedores-'));
+        escrever('modulo.delegua', [
+            'classe ErroModulo herda Excecao {',
+            '    construtor(mensagem: texto) {',
+            '        super.construtor(mensagem)',
+            '    }',
+            '}',
+            '',
+            'funcao dobro(x: inteiro): inteiro {',
+            '    retorna x * 2',
+            '}',
+        ]);
+        const caminho = escrever('principal.delegua', [
+            'importar { ErroModulo, dobro } de "./modulo"',          // 1
+            '',                                                       // 2
+            'classe ErroPrincipal herda Excecao {',                   // 3
+            '    construtor(mensagem: texto) {',                      // 4
+            '        super.construtor(mensagem)',                     // 5
+            '    }',                                                  // 6
+            '}',                                                      // 7
+            '',                                                       // 8
+            'funcao largura(valor: texto): inteiro {',                // 9
+            '    var rede = importar("rede")',                        // 10
+            '    var codificado: texto = valor',                      // 11
+            '    var i = 0',                                          // 12
+            '    se nao "89AB".inclui(codificado) {',                 // 13
+            '        i = i + 1',                                      // 14
+            '    }',                                                  // 15
+            '    retorna codificado.tamanho() + i',                   // 16
+            '}',                                                      // 17
+            '',                                                       // 18
+            'funcao ehValida(tag: texto) {',                          // 19
+            '    var resto = tag',                                    // 20
+            '    resto = resto.subtexto(1, resto.tamanho())',         // 21
+            '    retorna resto.tamanho() > 0',                        // 22
+            '}',                                                      // 23
+            '',                                                       // 24
+            'escreva(dobro(2))',                                      // 25
+            'falhar ErroModulo("teste")',                             // 26
+        ]);
+        documento = criarDocumento(caminho);
+        linhas = documento.getText().split('\n');
+        registrarAnalisadorSobDemanda((doc) => executarAnalises(doc, colecaoDiagnosticos, semProjetoLiquido));
+        await executarAnalises(documento, colecaoDiagnosticos, semProjetoLiquido);
+    }, 60000);
+
+    afterAll(() => {
+        registrarAnalisadorSobDemanda(undefined);
+        fs.rmSync(diretorio, { recursive: true, force: true });
+    });
+
+    describe('elementos importados', () => {
+        it('documenta e localiza função importada', async () => {
+            expect(await hover(1, 'dobro')).toContain('dobro(x: inteiro): inteiro');
+            const local = await definicao(1, 'dobro');
+            expect(local.uri.fsPath.toLowerCase()).toBe(path.join(diretorio, 'modulo.delegua').toLowerCase());
+            expect(local.range.start).toEqual({ line: 6, character: 7 });
+        });
+
+        it('documenta e localiza classe importada', async () => {
+            expect(await hover(1, 'ErroModulo')).toContain('(classe) ErroModulo herda Excecao');
+            const local = await definicao(1, 'ErroModulo');
+            expect(local.uri.fsPath.toLowerCase()).toBe(path.join(diretorio, 'modulo.delegua').toLowerCase());
+            expect(local.range.start).toEqual({ line: 0, character: 7 });
+        });
+    });
+
+    describe('classes nativas e super', () => {
+        it('documenta e localiza Excecao', async () => {
+            const documentacao = await hover(3, 'Excecao');
+            expect(documentacao).toContain('(classe nativa) Excecao');
+            expect(documentacao).toContain('construtor(mensagem: qualquer)');
+            const local = await definicao(3, 'Excecao');
+            expect(local.uri.toString()).toBe('delegua-nativo:/classes.delegua');
+        });
+
+        it('documenta super com a superclasse atual', async () => {
+            expect(await hover(5, 'super')).toContain('super: Excecao');
+        });
+
+        it('documenta e localiza o construtor da superclasse em super.construtor', async () => {
+            expect(await hover(5, 'construtor')).toContain('(Excecao) construtor(mensagem: qualquer)');
+            const local = await definicao(5, 'construtor');
+            const conteudo = new ProvedorDocumentoNativo().provideTextDocumentContent(local.uri);
+            expect(conteudo.split('\n')[local.range.start.line]).toContain('construtor(mensagem: qualquer)');
+        });
+    });
+
+    describe('métodos nativos', () => {
+        it('documenta e localiza método de variável local', async () => {
+            expect(await hover(21, 'subtexto')).toContain('texto.subtexto');
+            const local = await definicao(21, 'subtexto');
+            expect(local.uri.toString()).toBe('delegua-nativo:/texto.delegua');
+            const conteudo = new ProvedorDocumentoNativo().provideTextDocumentContent(local.uri);
+            expect(conteudo.split('\n')[local.range.start.line]).toContain('subtexto(inicio: inteiro, fim: inteiro): texto');
+        });
+
+        it('documenta método de variável com tipo explícito e de literal de texto', async () => {
+            expect(await hover(16, 'tamanho')).toContain('texto.tamanho');
+            expect(await hover(13, 'inclui')).toContain('texto.inclui');
+        });
+
+        it('documenta função nativa importar', async () => {
+            expect(await hover(10, 'importar')).toContain('importar(caminho: texto): módulo');
+        });
+    });
+
+    describe('variáveis locais', () => {
+        it('documenta e localiza variável local', async () => {
+            expect(await hover(22, 'resto')).toContain('resto: texto');
+            const local = await definicao(22, 'resto');
+            expect(local.range.start).toEqual({ line: 19, character: 8 });
+        });
+    });
+
+    describe('dicas de inserção', () => {
+        it('mostra só tipos inferidos, logo após o nome, na linha correta', async () => {
+            const dicas = await new DeleguaProvedorDicasInsercao().provideInlayHints(documento, null as any, {} as any);
+            expect(dicas.map((d: any) => `${d.position.line + 1}:${d.position.character} ${d.label}`)).toEqual([
+                '10:12 : módulo',
+                '12:9 : número',
+                '19:27 → lógico',
+                '20:13 : texto',
+            ]);
+        });
+    });
+
+    it('analisa de novo quando o resultado expirou da cache', async () => {
+        expirarResultado(documento.uri.toString());
+        expect(await hover(1, 'dobro')).toContain('dobro(x: inteiro): inteiro');
+    });
+});

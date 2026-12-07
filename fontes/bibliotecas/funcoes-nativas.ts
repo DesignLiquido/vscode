@@ -97,6 +97,30 @@ export const funcoesNativasDelegua: FuncaoNativaOuMetodoPrimitiva[] = [
         exemploCodigo: 'função filtrarPor(meuVetor, minhaFuncaoParaValidar)',
     },
     {
+        nome: 'importar',
+        assinaturas: [
+            {
+                formato: 'importar(caminho: texto): módulo',
+                parametros: [
+                    {
+                        nome: 'caminho',
+                        documentacao:
+                            'O nome de uma biblioteca (por exemplo, `"json"`) ou o caminho de um arquivo `.delegua`.'
+                    }
+                ]
+            }
+        ],
+        documentacao:
+            '### Descrição \n \n' +
+            'Importa uma biblioteca ou um arquivo Delégua e devolve um `módulo`, ' +
+            'cujos membros são acessados com `.`.' +
+            '\n\n ### Exemplo de Código\n' +
+            '\n\n```delegua\nvar json = importar("json")' +
+            '\nvar modulo = importar("./modulo.delegua")\n```' +
+            '\n \n ### Formas de uso  \n',
+        exemploCodigo: 'função importar(caminho: texto): módulo',
+    },
+    {
         nome: 'inteiro',
         assinaturas: [
             {

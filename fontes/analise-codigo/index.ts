@@ -14,6 +14,7 @@ import { AvaliadorSintaticoAnalise } from '../avaliacao-sintatica/avaliador-sint
 import { AnalisadorSemanticoPituguesLiquido } from '../analise-semantica/analisador-semantico-pitugues-liquido';
 import { AvaliadorSintaticoPituguesLiquido } from '../avaliacao-sintatica/avaliador-sintatico-pitugues-liquido';
 import { descobrirDefinicoes } from '../descobridor-definicoes';
+import { ESQUEMA_DOCUMENTO_NATIVO } from '../definicao/documento-nativo';
 import { verificarConfiguracaoLincones } from './verificar-lincones';
 import { validarLmht } from './validar-lmht';
 import { validarFoles } from './validar-foles';
@@ -51,6 +52,11 @@ export async function executarAnalises(
     diagnosticos: vscode.DiagnosticCollection,
     detectorProjetoLiquido: typeof detectarProjetoLiquido = detectarProjetoLiquido
 ): Promise<void> {
+    // Documentos de elementos nativos são descrições geradas, não código a analisar.
+    if (documento.uri.scheme === ESQUEMA_DOCUMENTO_NATIVO) {
+        return;
+    }
+
     const extensaoArquivo = documento.languageId === 'delegua-testes'
         ? 'delegua'
         : documento.fileName.split('.').pop() ?? '';

@@ -14,6 +14,7 @@ jest.mock('vscode', () => ({
     },
     workspace: {
         workspaceFolders: undefined,
+        registerTextDocumentContentProvider: jest.fn(() => ({ dispose: jest.fn() })),
         openTextDocument: jest.fn(),
         findFiles: jest.fn(() => Promise.resolve([])),
         saveAll: jest.fn(() => Promise.resolve(true)),
@@ -197,7 +198,9 @@ jest.mock('../fontes/acoes-codigo', () => ({
 }));
 
 jest.mock('../fontes/definicao', () => ({
-    DeleguaProvedorDefinicao: class {}
+    DeleguaProvedorDefinicao: class {},
+    ESQUEMA_DOCUMENTO_NATIVO: 'delegua-nativo',
+    ProvedorDocumentoNativo: class {},
 }));
 
 jest.mock('../fontes/referencias', () => ({
@@ -296,6 +299,15 @@ describe('Extensão VSCode - Design Líquido', () => {
             extensao.activate(context);
 
             expect(vscode.languages.createDiagnosticCollection).toHaveBeenCalledWith('delegua');
+        });
+
+        it('deve registrar documentos de elementos nativos', () => {
+            extensao.activate(context);
+
+            expect(vscode.workspace.registerTextDocumentContentProvider).toHaveBeenCalledWith(
+                'delegua-nativo',
+                expect.anything()
+            );
         });
 
         it('deve registrar provedores de completude', () => {

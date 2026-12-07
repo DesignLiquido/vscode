@@ -9,7 +9,7 @@ import {
     RetornoLexadorInterface,
     SimboloInterface,
 } from "@designliquido/delegua";
-import { Importar } from "@designliquido/delegua/declaracoes";
+import { Const, FuncaoDeclaracao, Importar, Var } from "@designliquido/delegua/declaracoes";
 import { InformacaoElementoSintatico } from "@designliquido/delegua/informacao-elemento-sintatico";
 import tiposDeSimbolos from "@designliquido/delegua/tipos-de-simbolos/delegua";
 import {
@@ -46,6 +46,12 @@ export class AvaliadorSintaticoAnalise
     contextoLiquidoHabilitado = false;
     diagnosticos?: vscode.DiagnosticCollection;
     protected definicoesPreCarregadas: { [nome: string]: Declaracao } = {};
+    /**
+     * Funções, variáveis e constantes importadas de outros arquivos. Não são tipos:
+     * só entram em `tiposDefinidosEmCodigo` depois da análise, para que a
+     * documentação e a definição as encontrem sem alterar a avaliação sintática.
+     */
+    protected declaracoesImportadas: { [nome: string]: Declaracao } = {};
 
     constructor(contexto: ContextoImportacaoInterface, caminhoArquivo: string | undefined) {
         super(contexto, caminhoArquivo);
@@ -53,6 +59,13 @@ export class AvaliadorSintaticoAnalise
 
     definirContextoLiquido(habilitado: boolean): void {
         this.contextoLiquidoHabilitado = habilitado;
+    }
+
+    protected override registrarNomeImportado(simbolo: SimboloInterface, declaracao: Declaracao): void {
+        super.registrarNomeImportado(simbolo, declaracao);
+        if (declaracao instanceof FuncaoDeclaracao || declaracao instanceof Var || declaracao instanceof Const) {
+            this.declaracoesImportadas[simbolo.lexema] = declaracao;
+        }
     }
 
     protected override criarAvaliadorModulo(caminhoAbsoluto: string): AvaliadorSintaticoComImportacaoLsp {
@@ -172,9 +185,15 @@ export class AvaliadorSintaticoAnalise
         // Inclui o que quem chama registrou antes da análise (por exemplo, os
         // aliases do contexto Líquido), que o núcleo apagaria ao reiniciar os tipos.
         this.definicoesPreCarregadas = { ...this.definicoesPreCarregadas, ...this.tiposDefinidosEmCodigo };
+        this.declaracoesImportadas = {};
         const resultado = await super.analisar(retornoLexador, hashArquivo);
-        // Declarações do arquivo prevalecem sobre as pré-carregadas de mesmo nome.
-        this.tiposDefinidosEmCodigo = { ...this.definicoesPreCarregadas, ...this.tiposDefinidosEmCodigo };
+        // Declarações do arquivo prevalecem sobre as pré-carregadas de mesmo nome,
+        // e tipos prevalecem sobre funções, variáveis e constantes importadas.
+        this.tiposDefinidosEmCodigo = {
+            ...this.declaracoesImportadas,
+            ...this.definicoesPreCarregadas,
+            ...this.tiposDefinidosEmCodigo,
+        };
         return resultado;
     }
 }
