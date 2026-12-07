@@ -1,5 +1,45 @@
 # Histórico de Modificações
 
+## 0.30.0
+
+- Diagnósticos de Delégua passam a ser produzidos pelo mesmo _pipeline_ de análise do servidor LSP (`delegua-lsp`), eliminando a maior parte dos avisos e erros espúrios em código válido: no corpus de testes do LSP, havia 46 diagnósticos, dos quais 31 eram falsos positivos; agora restam 15, todos verdadeiros (#140).
+- Remoção dos usos de `constructor.name` na lógica da extensão, que falhavam quando o empacotador renomeava classes (#139):
+  - Correção de símbolos de FolEs exibidos como `[object Object]` e do dobramento de código (_folding_) de FolEs, que não funcionava.
+- Realce de sintaxe para `importar { ... } de "..." para re-exportação`.
+- Melhoramentos na resolução de importações de pacotes Delégua na análise de código.
+- Liquido:
+  - Normalização da letra de unidade no Windows, resolvendo problemas de detecção de projeto;
+  - Melhoramentos do passo-a-passo de criação de projeto.
+- Núcleo de Delégua atualizado para a versão 1.29.1:
+  - Remoção dos usos restantes de `constructor.name` na lógica do núcleo, que geravam erros falsos quando o código passava por empacotadores (#1493);
+  - Nova sintaxe `importar { ... } de "..." para re-exportacao`, que dispensa o aviso de importação não utilizada;
+  - Retorno estruturado (`retorna { campo: valor }`) e `tamanhoEmBytes()` implícito em `classe estrangeira`;
+  - Depurador: paradas dentro de `tente` e em laços passo a passo, e retornos em blocos internos e em `senão` (#1491, #1492);
+  - `finalmente` preserva `retorna`, `sustar` e `continua` do `tente` (#1490);
+  - Vetores de `longo` e de `lógico` como tipo de variável (#1484);
+  - Égua Clássico: novas funções dos módulos `matematica` e `tempo` (#1483), e comportamento idêntico à implementação original;
+  - Operações consistentes: atribuição composta, divisão inteira, resto, depurador e tradutores (#1482);
+  - Correções na dedução de tipos em expressões lógicas, propriedades de classe e `tipo de` (#1474, #1475), e em retornos numéricos de tipos diferentes em função com tipo numérico (#1473);
+  - Predeclaração de funções de nível superior, permitindo chamar uma função antes de sua declaração no mesmo fonte;
+  - Blocos de uma linha só, sem chaves;
+  - Métodos de extensão declarados em outros fontes, e propagação de `falhar` em funções e métodos;
+  - Impedindo representação interna de funções nativas (resolve https://github.com/DesignLiquido/delegua/issues/1466);
+  - Pituguês: suporte a pacotes (#1451) e correção da sintaxe de importação (#1452);
+  - Interpretador semi-assíncrono (#1434);
+  - Atribuição de valores a operandos unários (resolve https://github.com/DesignLiquido/delegua/issues/1431);
+  - `~` (_bit not_) passa a ser símbolo válido para início de expressão (resolve https://github.com/DesignLiquido/delegua/issues/1428);
+  - Função sem retorno, quando usada em `escreva`, passa a retornar `nulo` (resolve https://github.com/DesignLiquido/delegua/issues/1425);
+  - Correções de formatação para `não` e para unário com comparadores maior/menor (resolve https://github.com/DesignLiquido/delegua/issues/1436 e https://github.com/DesignLiquido/delegua/issues/1437).
+- `delegua-lsp` atualizado para a versão 0.1.1.
+- FolEs atualizado para a versão 0.17.2:
+  - Correção de condição de _loop_ infinito (resolve https://github.com/DesignLiquido/FolEs/issues/330);
+  - Correção de cores hexadecimais e pseudoclasses na tradução reversa, e de seletores descendentes de classe e id nas duas direções;
+  - Correção da tradução de estruturas de nome composto, como `area-texto` e `item-lista` (#336).
+- LinConEs (`lincones-js`) atualizado para a versão 0.2.5:
+  - Tradutores deixam de depender de `constructor.name` (#4).
+- `delegua-entidades` atualizado para a versão 0.1.1.
+- Atualização periódica de diferentes pacotes.
+
 ## 0.29.0
 
 - Tradução para arquiteturas de processador e WebAssembly removida da extensão: comandos de tradução de Delégua para ARM (Linux/Android) e x64 (Linux/Windows) foram descontinuados em favor dos pacotes autocontidos de linha de comando [`delegua-x64`](https://github.com/DesignLiquido/delegua-llvm-completo/tree/main/pacotes/delegua-x64), [`delegua-arm`](https://github.com/DesignLiquido/delegua-llvm-completo/tree/main/pacotes/delegua-arm), [`delegua-risc-v`](https://github.com/DesignLiquido/delegua-llvm-completo/tree/main/pacotes/delegua-risc-v) e [`delegua-wasm`](https://github.com/DesignLiquido/delegua-llvm-completo/tree/main/pacotes/delegua-wasm); total de comandos de tradução reduzido de 17 para 13.
