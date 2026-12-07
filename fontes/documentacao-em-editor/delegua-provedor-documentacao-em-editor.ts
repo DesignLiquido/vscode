@@ -8,7 +8,13 @@ import primitivasTexto from '@designliquido/delegua/bibliotecas/primitivas-texto
 import primitivasVetor from '@designliquido/delegua/bibliotecas/primitivas-vetor';
 
 import { obterDefinicoesPorContexto } from '@designliquido/delegua-lsp/analise/cache-definicoes';
-import { localizarMembroModulo } from '@designliquido/delegua-lsp/capacidades/membros-modulos';
+import {
+    bibliotecaPorNomeLocal,
+    DescricaoMembroBibliotecaInterface,
+    localizarMembroBiblioteca,
+    localizarMembroModulo,
+} from '@designliquido/delegua-lsp/capacidades/membros-modulos';
+import type { ModuloBibliotecaInterface } from '@designliquido/delegua-lsp/definicoes-modulos/leitor';
 import { formatarPrimitivas, funcoesNativasDelegua } from '../bibliotecas';
 import { obterClasseNativa } from '../bibliotecas/classes-nativas';
 import { primitivasMetodosLiquido, objetosEmRotaLiquido, metodosRespostaLiquido, metodosLinCones } from '../bibliotecas/primitivas-liquido';
@@ -82,6 +88,10 @@ export class DeleguaProvedorDocumentacaoEmEditor
             if (membroModulo) {
                 return await this.hoverMembroModulo(membroModulo);
             }
+            const membroBiblioteca = localizarMembroBiblioteca(resultadoAnalise, textoAntesPalavra, palavra);
+            if (membroBiblioteca) {
+                return this.hoverMembroBiblioteca(membroBiblioteca.biblioteca, membroBiblioteca.membro);
+            }
             const tipoReceptor = resolverTipoReceptor(textoAntesPalavra, declaracoesDocumento, linhaAtual);
             return this.hoverPropriedadeClasse(palavra, textoAntesPalavra, linhaAtual, todasDeclaracoes)
                 ?? this.hoverMetodoDePrimitiva(palavra, tipoReceptor)
@@ -96,6 +106,7 @@ export class DeleguaProvedorDocumentacaoEmEditor
             ?? this.hoverParametroFuncao(palavra, linhaAtual, todasDeclaracoes)
             ?? this.hoverFuncaoNativa(palavra)
             ?? this.hoverFuncaoOuMetodoDocumentado(palavra, textoAntesPalavra, todasDeclaracoes, linhaAtual, declaracoesPertinentes)
+            ?? this.hoverNomeBiblioteca(bibliotecaPorNomeLocal(resultadoAnalise, palavra), palavra)
             ?? this.hoverVariavelLocal(palavra, declaracoesDocumento, linhaAtual)
             ?? this.hoverVariavelOuConstante(palavra, declaracoesPertinentes)
             ?? await this.hoverClasseDocumentada(palavra, todasDeclaracoes, documento.getText())
@@ -126,9 +137,32 @@ export class DeleguaProvedorDocumentacaoEmEditor
         return this.hoverAssinatura(`${prefixo} ${nome}: ${tipo}`);
     }
 
-    private hoverAssinatura(assinatura: string): vscode.Hover {
+    /** Membro de biblioteca com definições publicadas pelas realizações (`rede.membro`). */
+    private hoverMembroBiblioteca(
+        biblioteca: ModuloBibliotecaInterface,
+        membro: DescricaoMembroBibliotecaInterface
+    ): vscode.Hover {
+        const prefixo = membro.tipo === 'classe' ? '' : `(${biblioteca.nome}) `;
+        return this.hoverAssinatura(prefixo + membro.assinatura, membro.documentacao);
+    }
+
+    /** Nome local de uma biblioteca (`rede`, em `var rede = importar("rede")`). */
+    private hoverNomeBiblioteca(biblioteca: ModuloBibliotecaInterface | undefined, palavra: string): vscode.Hover | undefined {
+        if (!biblioteca) {
+            return undefined;
+        }
+        return this.hoverAssinatura(
+            `(módulo) ${palavra}: ${biblioteca.nome} (realização ${biblioteca.realizacao})`,
+            biblioteca.definicao.documentacao
+        );
+    }
+
+    private hoverAssinatura(assinatura: string, documentacao?: string): vscode.Hover {
         const doc = new vscode.MarkdownString();
         doc.appendCodeblock(assinatura, 'delegua');
+        if (documentacao) {
+            doc.appendMarkdown(documentacao);
+        }
         return new vscode.Hover(doc);
     }
 

@@ -1,4 +1,5 @@
 import { ConstrutoInterface } from '@designliquido/delegua/interfaces/construtos/construto-interface';
+import type { ModuloBibliotecaInterface } from '@designliquido/delegua-lsp/definicoes-modulos/leitor';
 
 export class ImportarBiblioteca implements ConstrutoInterface {
     linha: number;
@@ -9,6 +10,8 @@ export class ImportarBiblioteca implements ConstrutoInterface {
      * construtos pelo nome da classe (nomes mudam ao empacotar o código).
      */
     tipo = 'módulo';
+    /** Definições publicadas pela realização de maior precedência, quando houver. */
+    bibliotecaImportada?: ModuloBibliotecaInterface;
 
     constructor(
         hashArquivo: number,

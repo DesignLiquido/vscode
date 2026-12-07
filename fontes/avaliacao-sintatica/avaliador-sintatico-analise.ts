@@ -60,18 +60,23 @@ export class AvaliadorSintaticoAnalise
     }
 
     protected override aoImportarBiblioteca(importar: Importar, caminhoTexto: string): void {
+        // Bibliotecas com definições publicadas pelas realizações já são tipadas pelo LSP.
+        const nomeLocal = importar.simboloTudo?.lexema;
+        if (nomeLocal && this.bibliotecasPorNomeLocal.has(nomeLocal)) {
+            return;
+        }
         if (!registrarBibliotecaDelegua(this, caminhoTexto)) {
             return;
         }
         // `importar tudo como j de "json"`: as chamadas são tipadas pelo nome usado no código.
-        const nomeLocal = importar.simboloTudo?.lexema;
         if (nomeLocal && nomeLocal !== caminhoTexto) {
             this.primitivasConhecidas[nomeLocal] = this.primitivasConhecidas[caminhoTexto];
         }
     }
 
     /**
-     * `var json = importar("json")`: bibliotecas recebem seus tipos. Arquivos e
+     * `var json = importar("json")`: bibliotecas recebem seus tipos, das definições
+     * publicadas pelas realizações ou, na falta delas, da biblioteca instalada. Arquivos e
      * pacotes da Pacoteca instalados no projeto (que prevalecem sobre bibliotecas
      * de mesmo nome) são resolvidos pelo avaliador do LSP, com tipo `módulo`.
      */
@@ -88,8 +93,12 @@ export class AvaliadorSintaticoAnalise
             this.ehImportacaoDeBiblioteca(caminhoTexto) &&
             !(await this.ehPacoteInstalado(caminhoTexto))
         ) {
-            registrarBibliotecaDelegua(this, caminhoTexto);
-            return new ImportarBiblioteca(literalCaminho.hashArquivo, literalCaminho.linha, caminhoTexto);
+            const construto = new ImportarBiblioteca(literalCaminho.hashArquivo, literalCaminho.linha, caminhoTexto);
+            construto.bibliotecaImportada = await this.localizarBiblioteca(caminhoTexto);
+            if (!construto.bibliotecaImportada) {
+                registrarBibliotecaDelegua(this, caminhoTexto);
+            }
+            return construto;
         }
 
         this.atual = inicio;

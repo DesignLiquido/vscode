@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { proverDefinicao, DocumentoLSPInterface } from '@designliquido/delegua-lsp';
 import { Classe } from '@designliquido/delegua/declaracoes';
+import { bibliotecaDoReceptor } from '@designliquido/delegua-lsp/capacidades/membros-modulos';
 
 import { ambienteVscode } from '../ambiente/ambiente-vscode';
 import { obterResultadoAnalise } from '../analise-codigo/garantia-analise';
@@ -12,7 +13,7 @@ import {
 } from '../analise-codigo/resolucao-tipos';
 import { funcoesNativasDelegua } from '../bibliotecas/funcoes-nativas';
 import { obterClasseNativa } from '../bibliotecas/classes-nativas';
-import { localizarElementoNativo } from './documento-nativo';
+import { localizarElementoNativo, localizarMembroBibliotecaNativo } from './documento-nativo';
 
 const REGEX_PALAVRA = /[\wÀ-ÿ]/;
 
@@ -81,8 +82,13 @@ export class DeleguaProvedorDefinicao implements vscode.DefinitionProvider {
         const todasDeclaracoes: any[] = [...(resultado?.declaracoesPreCarregadas || []), ...declaracoesDocumento];
         const ehMembro = textoAntesPalavra.trimEnd().endsWith('.');
 
-        // Membros cujo receptor tem tipo conhecido: primitivas e superclasses.
+        // Membros cujo receptor tem tipo conhecido: bibliotecas, primitivas e superclasses.
         if (ehMembro) {
+            // `rede.membro`: documento gerado a partir das definições publicadas pela realização.
+            const biblioteca = bibliotecaDoReceptor(resultado, textoAntesPalavra);
+            if (biblioteca) {
+                return localizarMembroBibliotecaNativo(biblioteca, palavra);
+            }
             const tipoReceptor = resolverTipoReceptor(textoAntesPalavra, declaracoesDocumento, linhaAtual);
             const categoria = categoriaPrimitivaDoTipo(tipoReceptor);
             if (categoria) {

@@ -389,3 +389,59 @@ describe('membros de módulos de pacotes', () => {
         ]);
     });
 });
+
+describe('membros de bibliotecas com definições publicadas', () => {
+    beforeAll(async () => {
+        diretorio = fs.mkdtempSync(path.join(os.tmpdir(), 'delegua-bibliotecas-'));
+        const caminho = escrever('principal.delegua', [
+            'var rede = importar("rede")',                           // 1
+            'var codificado = rede.codificarComponenteUrl("a b")',   // 2
+            'importar tudo como p de "processo"',                    // 3
+            'var so = p.sistemaOperacional()',                       // 4
+            'escreva(codificado, so)',                               // 5
+            'rede.',                                                 // 6
+        ]);
+        documento = criarDocumento(caminho);
+        linhas = documento.getText().split('\n');
+        registrarAnalisadorSobDemanda((doc) => executarAnalises(doc, colecaoDiagnosticos, semProjetoLiquido));
+        await executarAnalises(documento, colecaoDiagnosticos, semProjetoLiquido);
+    }, 60000);
+
+    afterAll(() => {
+        registrarAnalisadorSobDemanda(undefined);
+        fs.rmSync(diretorio, { recursive: true, force: true });
+    });
+
+    it('documenta membros e o nome local, com a realização de maior precedência', async () => {
+        const membro = await hover(2, 'codificarComponenteUrl');
+        expect(membro).toContain('(rede) codificarComponenteUrl(texto: texto): texto');
+        expect(membro).toContain('componente de URL');
+        expect(await hover(4, 'sistemaOperacional')).toContain('(processo) sistemaOperacional(): texto');
+        expect(await hover(1, 'rede')).toContain('(módulo) rede: rede (realização llvm)');
+    });
+
+    it('localiza membros no documento gerado a partir das definições', async () => {
+        const local = await definicao(2, 'codificarComponenteUrl');
+        expect(local.uri.scheme).toBe('delegua-nativo');
+        expect(local.uri.path).toBe('/modulos/llvm/rede.delegua');
+        const conteudo = new ProvedorDocumentoNativo().provideTextDocumentContent(local.uri);
+        const linha = conteudo.split('\n')[local.range.start.line];
+        expect(linha).toContain('funcao codificarComponenteUrl(texto: texto): texto');
+        expect(linha.substring(local.range.start.character, local.range.end.character)).toBe('codificarComponenteUrl');
+    });
+
+    it('completa os membros após o ponto', () => {
+        const itens = new DeleguaProvedorCompletude().provideCompletionItems(documento, new vscode.Position(5, 5), {} as any);
+        const codificar = itens.find((i: any) => i.label === 'codificarComponenteUrl');
+        expect(codificar?.detail).toBe('codificarComponenteUrl(texto: texto): texto');
+    });
+
+    it('tipa as chamadas pelos tipos publicados', async () => {
+        const dicas = await new DeleguaProvedorDicasInsercao().provideInlayHints(documento, null as any, {} as any);
+        expect(dicas.map((d: any) => `${d.position.line + 1}:${d.position.character} ${d.label}`)).toEqual([
+            '1:8 : módulo',
+            '2:14 : texto',
+            '4:6 : texto',
+        ]);
+    });
+});
