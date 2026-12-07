@@ -21,6 +21,10 @@
 			"patterns": [
 				{
 					"name": "keyword.control.delegua",
+					"match": "\\bpara\\s+re-?exporta[cç][aã]o\\b"
+				},
+				{
+					"name": "keyword.control.delegua",
 					"match": "\\b(cada|caso|como|const|constante|continua|continuar|de|enquanto|escolha|falhar|fazer|fa[cç]a|finalmente|fixo|fun[cç][aã]o|import[ae]|importar|padr[aã]o|para|pegue|quebrar|quebre|retorna|retorne|retornar|se|sen[aã]o|sustar|tente|tendo|tentar|tipo|tudo|var|vari[aá]vel)\\b"
 				},
 				{

@@ -1,6 +1,5 @@
 ﻿// @ts-nocheck - Ignora erros de tipo nos mocks complexos
-import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
-import * as vscode from 'vscode';
+import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 
 // Mock do módulo vscode
 jest.mock('vscode', () => ({
@@ -10,18 +9,28 @@ jest.mock('vscode', () => ({
         Information: 2,
         Hint: 3
     },
-    Diagnostic: jest.fn((range: any, message: string, severity: any) => ({
-        range,
-        message,
-        severity
-    })),
-    Range: jest.fn((startLine: number, startChar: number, endLine: number, endChar: number) => ({
-        start: { line: startLine, character: startChar },
-        end: { line: endLine, character: endChar }
-    })),
+    DiagnosticTag: {
+        Unnecessary: 1,
+        Deprecated: 2
+    },
+    Diagnostic: class {
+        range: any; message: string; severity: any;
+        constructor(range: any, message: string, severity: any) {
+            this.range = range;
+            this.message = message;
+            this.severity = severity;
+        }
+    },
+    Range: class {
+        start: any; end: any;
+        constructor(startLine: number, startChar: number, endLine: number, endChar: number) {
+            this.start = { line: startLine, character: startChar };
+            this.end = { line: endLine, character: endChar };
+        }
+    },
     Uri: {
-        file: jest.fn((path: string) => ({ fsPath: path })),
-        joinPath: jest.fn((...args: any[]) => ({ fsPath: args.map((a: any) => a.fsPath || a).join('/') }))
+        file: (path: string) => ({ fsPath: path }),
+        parse: (uri: string) => ({ fsPath: uri }),
     },
     FileType: {
         File: 1,
@@ -30,199 +39,38 @@ jest.mock('vscode', () => ({
     workspace: {
         workspaceFolders: [],
         fs: {
-            readDirectory: jest.fn().mockResolvedValue([]),
-            readFile: jest.fn().mockResolvedValue(Buffer.from('{}'))
+            readDirectory: async () => [],
+            readFile: async () => Buffer.from('{}')
         }
     }
 }), { virtual: true });
 
-// Mock dos módulos de análise
-jest.mock('@designliquido/delegua/lexador', () => ({
-    Lexador: jest.fn().mockImplementation(() => ({
-        mapear: jest.fn().mockReturnValue({
-            simbolos: [],
-            erros: []
-        })
-    })),
-    LexadorPitugues: jest.fn().mockImplementation(() => ({
-        mapear: jest.fn().mockReturnValue({
-            simbolos: [],
-            erros: []
-        })
-    }))
+// O pipeline de análise é o do LSP: aqui só se verifica o que a extensão lhe entrega.
+jest.mock('@designliquido/delegua-lsp/analisador', () => ({
+    EXTENSOES_SUPORTADAS: ['alg', 'birl', 'delegua', 'mapler', 'pitu', 'pitugues', 'por', 'poti', 'potigol', 'visualg'],
+    executarAnalises: jest.fn(),
+    criarClassesNativasDelegua: () => [],
 }));
 
-jest.mock('@designliquido/delegua/avaliador-sintatico', () => ({
-    AvaliadorSintaticoPitugues: jest.fn().mockImplementation(() => ({
-        analisar: jest.fn().mockResolvedValue({
-            declaracoes: [],
-            erros: []
-        })
-    }))
+jest.mock('../../fontes/avaliacao-sintatica/avaliador-sintatico-analise', () => ({
+    AvaliadorSintaticoAnalise: jest.fn()
 }));
 
-jest.mock('@designliquido/delegua/analisador-semantico', () => ({
-    AnalisadorSemantico: jest.fn().mockImplementation(() => ({
-        analisar: jest.fn().mockResolvedValue({
-            diagnosticos: []
-        })
-    }))
+jest.mock('../../fontes/avaliacao-sintatica/avaliador-sintatico-pitugues-liquido', () => ({
+    AvaliadorSintaticoPituguesLiquido: class { liquido = true; }
 }));
 
-jest.mock('@designliquido/delegua/analisador-semantico/dialetos', () => ({
-    AnalisadorSemanticoPitugues: jest.fn().mockImplementation(() => ({
-        analisar: jest.fn().mockResolvedValue({
-            diagnosticos: []
-        })
-    }))
+jest.mock('../../fontes/analise-semantica/analisador-semantico-pitugues-liquido', () => ({
+    AnalisadorSemanticoPituguesLiquido: class { liquido = true; }
 }));
 
-jest.mock('@designliquido/birl/lexador', () => ({
-    LexadorBirl: jest.fn().mockImplementation(() => ({
-        mapear: jest.fn().mockReturnValue({
-            simbolos: [],
-            erros: []
-        })
-    }))
+jest.mock('../../fontes/descobridor-definicoes', () => ({
+    descobrirDefinicoes: async () => []
 }));
 
-jest.mock('@designliquido/birl/avaliador-sintatico', () => ({
-    AvaliadorSintaticoBirl: jest.fn().mockImplementation(() => ({
-        analisar: jest.fn().mockResolvedValue({
-            declaracoes: [],
-            erros: []
-        })
-    }))
+jest.mock('../../fontes/analise-codigo/verificar-lincones', () => ({
+    verificarConfiguracaoLincones: jest.fn()
 }));
-
-jest.mock('@designliquido/birl/analisador-semantico', () => ({
-    AnalisadorSemanticoBirl: jest.fn().mockImplementation(() => ({
-        analisar: jest.fn().mockResolvedValue({
-            diagnosticos: []
-        })
-    }))
-}));
-
-jest.mock('@designliquido/mapler/lexador', () => ({
-    LexadorMapler: jest.fn().mockImplementation(() => ({
-        mapear: jest.fn().mockReturnValue({
-            simbolos: [],
-            erros: []
-        })
-    }))
-}));
-
-jest.mock('@designliquido/mapler/avaliador-sintatico', () => ({
-    AvaliadorSintaticoMapler: jest.fn().mockImplementation(() => ({
-        analisar: jest.fn().mockResolvedValue({
-            declaracoes: [],
-            erros: []
-        })
-    }))
-}));
-
-jest.mock('@designliquido/mapler/analisador-semantico', () => ({
-    AnalisadorSemanticoMapler: jest.fn().mockImplementation(() => ({
-        analisar: jest.fn().mockResolvedValue({
-            diagnosticos: []
-        })
-    }))
-}));
-
-jest.mock('@designliquido/potigol/lexador', () => ({
-    LexadorPotigol: jest.fn().mockImplementation(() => ({
-        mapear: jest.fn().mockReturnValue({
-            simbolos: [],
-            erros: []
-        })
-    }))
-}));
-
-jest.mock('@designliquido/potigol/avaliador-sintatico', () => ({
-    AvaliadorSintaticoPotigol: jest.fn().mockImplementation(() => ({
-        analisar: jest.fn().mockResolvedValue({
-            declaracoes: [],
-            erros: []
-        })
-    }))
-}));
-
-jest.mock('@designliquido/potigol/analisador-semantico', () => ({
-    AnalisadorSemanticoPotigol: jest.fn().mockImplementation(() => ({
-        analisar: jest.fn().mockResolvedValue({
-            diagnosticos: []
-        })
-    }))
-}));
-
-jest.mock('@designliquido/portugol-studio/lexador', () => ({
-    LexadorPortugolStudio: jest.fn().mockImplementation(() => ({
-        mapear: jest.fn().mockReturnValue({
-            simbolos: [],
-            erros: []
-        })
-    }))
-}));
-
-jest.mock('@designliquido/portugol-studio/avaliador-sintatico', () => ({
-    AvaliadorSintaticoPortugolStudio: jest.fn().mockImplementation(() => ({
-        analisar: jest.fn().mockResolvedValue({
-            declaracoes: [],
-            erros: []
-        })
-    }))
-}));
-
-jest.mock('@designliquido/portugol-studio/analisador-semantico', () => ({
-    AnalisadorSemanticoPortugolStudio: jest.fn().mockImplementation(() => ({
-        analisar: jest.fn().mockResolvedValue({
-            diagnosticos: []
-        })
-    }))
-}));
-
-jest.mock('@designliquido/visualg', () => ({
-    LexadorVisuAlg: jest.fn().mockImplementation(() => ({
-        mapear: jest.fn().mockReturnValue({
-            simbolos: [],
-            erros: []
-        })
-    })),
-    AvaliadorSintaticoVisuAlg: jest.fn().mockImplementation(() => ({
-        analisar: jest.fn().mockResolvedValue({
-            declaracoes: [],
-            erros: []
-        })
-    })),
-    AnalisadorSemanticoVisuAlg: jest.fn().mockImplementation(() => ({
-        analisar: jest.fn().mockResolvedValue({
-            diagnosticos: []
-        })
-    }))
-}));
-
-jest.mock('../../fontes/avaliacao-sintatica', () => ({
-    formatarDiagnosticosAvaliacaoSintatica: jest.fn().mockReturnValue([])
-}));
-
-jest.mock('@designliquido/delegua-lsp/analise/cache-analise');
-
-jest.mock('../../fontes/importador', () => ({
-    ImportadorExtensao: jest.fn().mockImplementation(() => ({}))
-}));
-
-jest.mock('../../fontes/avaliacao-sintatica/avaliador-sintatico-com-importacao', () => ({
-    AvaliadorSintaticoComImportacao: jest.fn().mockImplementation(() => ({
-        analisar: jest.fn().mockResolvedValue({
-            declaracoes: [],
-            erros: []
-        }),
-        preCarregarDefinicoes: jest.fn().mockResolvedValue(undefined),
-        definirContextoLiquido: jest.fn(),
-        tiposDefinidosEmCodigo: {}
-    }))
-}));
-
 
 function criarUriLiquidoTeste(caminho: string): any {
     return {
@@ -238,42 +86,51 @@ function criarUriLiquidoTeste(caminho: string): any {
     };
 }
 
-function criarContextoLiquidoTeste(): any {
+function criarContextoLiquidoTeste(linguagem = 'delegua'): any {
     return {
         raiz: criarUriLiquidoTeste('/workspace'),
-        arquivoConfiguracao: criarUriLiquidoTeste(
-            '/workspace/configuracao.delprops'
-        ),
+        arquivoConfiguracao: criarUriLiquidoTeste('/workspace/configuracao.delprops'),
         arquetipo: 'mvc',
-        linguagem: 'delegua',
+        linguagem,
     };
 }
 
 describe('analise-codigo/index', () => {
     let executarAnalises: any;
+    let executarAnalisesLsp: any;
     let mockDocumento: any;
     let mockDiagnosticos: any;
 
     beforeEach(() => {
-        // Limpar o cache de módulos para garantir reimportação
         jest.clearAllMocks();
-
-        // Importar o módulo após os mocks estarem configurados
         executarAnalises = require('../../fontes/analise-codigo/index').executarAnalises;
+        executarAnalisesLsp = require('@designliquido/delegua-lsp/analisador').executarAnalises;
+        executarAnalisesLsp.mockResolvedValue([]);
+        require('../../fontes/analise-codigo/verificar-lincones').verificarConfiguracaoLincones.mockResolvedValue([]);
+        require('../../fontes/avaliacao-sintatica/avaliador-sintatico-analise')
+            .AvaliadorSintaticoAnalise.mockImplementation(function (this: any, contexto: any, caminhoArquivo: any) {
+                Object.assign(this, {
+                    contexto,
+                    caminhoArquivo,
+                    analisar: jest.fn(),
+                    preCarregarDefinicoes: jest.fn().mockResolvedValue(undefined),
+                    definirContextoLiquido: jest.fn(),
+                    tiposDefinidosEmCodigo: {}
+                });
+            });
 
-        // Mock do documento VSCode
         mockDocumento = {
-            fileName: 'test.delegua',
+            fileName: '/workspace/test.delegua',
+            languageId: 'delegua',
+            version: 3,
             uri: {
-                toString: jest.fn().mockReturnValue('file:///test/test.delegua')
+                toString: () => 'file:///workspace/test.delegua'
             },
-            getText: jest.fn().mockReturnValue('const x = 10;'),
-            lineAt: jest.fn().mockReturnValue({
-                text: 'const x = 10;'
-            })
+            getText: jest.fn().mockReturnValue('var x = 10\nescreva(x)'),
+            lineCount: 2,
+            lineAt: jest.fn((n: number) => ({ text: ['var x = 10', 'escreva(x)'][n] ?? '' }))
         };
 
-        // Mock da coleção de diagnósticos
         mockDiagnosticos = {
             set: jest.fn(),
             clear: jest.fn(),
@@ -281,326 +138,214 @@ describe('analise-codigo/index', () => {
         };
     });
 
-    afterEach(() => {
-        jest.resetModules();
-    });
+    /** Opções passadas ao pipeline do LSP na última chamada. */
+    function opcoesPassadas(): any {
+        const chamadas = executarAnalisesLsp.mock.calls;
+        return chamadas[chamadas.length - 1][3];
+    }
 
-    describe('executarAnalises', () => {
-        it('deve executar análise para arquivo .delegua', async () => {
-            mockDocumento.fileName = 'test.delegua';
-            await executarAnalises(mockDocumento, mockDiagnosticos);
-            expect(mockDiagnosticos.set).toHaveBeenCalled();
+    describe('encaminhamento ao pipeline do LSP', () => {
+        it.each(['delegua', 'pitugues', 'pitu', 'birl', 'mapler', 'alg', 'visualg', 'poti', 'potigol', 'por'])(
+            'analisa arquivo .%s pelo pipeline do LSP',
+            async (extensao) => {
+                mockDocumento.fileName = `/workspace/test.${extensao}`;
+
+                await executarAnalises(mockDocumento, mockDiagnosticos, async () => undefined);
+
+                expect(executarAnalisesLsp).toHaveBeenCalledTimes(1);
+                expect(mockDiagnosticos.set).toHaveBeenCalledWith(mockDocumento.uri, []);
+            }
+        );
+
+        it('usa a última extensão do nome do arquivo', async () => {
+            mockDocumento.fileName = '/workspace/projeto.v2/test.delegua';
+
+            await executarAnalises(mockDocumento, mockDiagnosticos, async () => undefined);
+
+            expect(executarAnalisesLsp).toHaveBeenCalledTimes(1);
         });
 
-        it('deve executar análise para arquivo .pitugues', async () => {
-            mockDocumento.fileName = 'test.pitugues';
-            await executarAnalises(mockDocumento, mockDiagnosticos);
-            expect(mockDiagnosticos.set).toHaveBeenCalled();
-        });
-
-        it('deve executar análise para arquivo .pitu', async () => {
-            mockDocumento.fileName = 'test.pitu';
-            await executarAnalises(mockDocumento, mockDiagnosticos);
-            expect(mockDiagnosticos.set).toHaveBeenCalled();
-        });
-
-        it('deve executar análise para arquivo .birl', async () => {
-            mockDocumento.fileName = 'test.birl';
-            await executarAnalises(mockDocumento, mockDiagnosticos);
-            expect(mockDiagnosticos.set).toHaveBeenCalled();
-        });
-
-        it('deve executar análise para arquivo .mapler', async () => {
-            mockDocumento.fileName = 'test.mapler';
-            await executarAnalises(mockDocumento, mockDiagnosticos);
-            expect(mockDiagnosticos.set).toHaveBeenCalled();
-        });
-
-        it('deve executar análise para arquivo .alg (VisuAlg)', async () => {
-            mockDocumento.fileName = 'test.alg';
-            await executarAnalises(mockDocumento, mockDiagnosticos);
-            expect(mockDiagnosticos.set).toHaveBeenCalled();
-        });
-
-        it('deve executar análise para arquivo .visualg', async () => {
-            mockDocumento.fileName = 'test.visualg';
-            await executarAnalises(mockDocumento, mockDiagnosticos);
-            expect(mockDiagnosticos.set).toHaveBeenCalled();
-        });
-
-        it('deve executar análise para arquivo .poti (Potigol)', async () => {
-            mockDocumento.fileName = 'test.poti';
-            await executarAnalises(mockDocumento, mockDiagnosticos);
-            expect(mockDiagnosticos.set).toHaveBeenCalled();
-        });
-
-        it('deve executar análise para arquivo .potigol', async () => {
-            mockDocumento.fileName = 'test.potigol';
-            await executarAnalises(mockDocumento, mockDiagnosticos);
-            expect(mockDiagnosticos.set).toHaveBeenCalled();
-        });
-
-        it('deve executar análise para arquivo .por (Portugol Studio)', async () => {
-            mockDocumento.fileName = 'test.por';
-            await executarAnalises(mockDocumento, mockDiagnosticos);
-            expect(mockDiagnosticos.set).toHaveBeenCalled();
-        });
-
-        it('não deve executar análise para extensão não suportada', async () => {
+        it('não analisa extensão não suportada', async () => {
             mockDocumento.fileName = 'test.js';
+
             await executarAnalises(mockDocumento, mockDiagnosticos);
+
+            expect(executarAnalisesLsp).not.toHaveBeenCalled();
             expect(mockDiagnosticos.set).not.toHaveBeenCalled();
         });
 
-        it('não deve executar análise para arquivo sem extensão', async () => {
+        it('não analisa arquivo sem extensão', async () => {
             mockDocumento.fileName = 'test';
+
             await executarAnalises(mockDocumento, mockDiagnosticos);
+
+            expect(executarAnalisesLsp).not.toHaveBeenCalled();
             expect(mockDiagnosticos.set).not.toHaveBeenCalled();
         });
 
-        it('deve processar texto do documento corretamente', async () => {
-            const textoMultilinhas = 'linha 1\nlinha 2\nlinha 3';
-            mockDocumento.getText = jest.fn().mockReturnValue(textoMultilinhas);
-            mockDocumento.fileName = 'test.delegua';
+        it('entrega o documento no formato do LSP, com o ambiente da extensão', async () => {
+            await executarAnalises(mockDocumento, mockDiagnosticos, async () => undefined);
 
-            await executarAnalises(mockDocumento, mockDiagnosticos);
-            expect(mockDocumento.getText).toHaveBeenCalled();
+            const [documentoLsp, chaveWorkspace, ambiente] = executarAnalisesLsp.mock.calls[0];
+            expect(documentoLsp).toEqual({
+                uri: 'file:///workspace/test.delegua',
+                nomeArquivo: '/workspace/test.delegua',
+                texto: 'var x = 10\nescreva(x)',
+                linhas: ['var x = 10', 'escreva(x)'],
+                versao: 3,
+                languageId: 'delegua',
+            });
+            expect(chaveWorkspace).toBe('sem-workspace');
+            expect(ambiente.sistemaArquivos).toBeDefined();
+            expect(ambiente.caminhos).toBeDefined();
         });
 
-        it('deve definir resultado no cache após análise', async () => {
-            const { definirResultado } = require('@designliquido/delegua-lsp/analise/cache-analise');
-            mockDocumento.fileName = 'test.delegua';
+        it('converte os diagnósticos do LSP para o VSCode', async () => {
+            executarAnalisesLsp.mockResolvedValue([
+                {
+                    range: { start: { line: 0, character: 4 }, end: { line: 0, character: 5 } },
+                    message: "Variável 'x' foi declarada mas nunca usada.",
+                    severity: 2,
+                    source: 'delegua',
+                    code: 'SEMANTICO_VARIAVEL_NAO_UTILIZADA',
+                    tags: [1],
+                },
+                {
+                    range: { start: { line: 9, character: 0 }, end: { line: 9, character: 3 } },
+                    message: 'Esperado expressão.',
+                    severity: 1,
+                    source: 'delegua',
+                },
+            ]);
 
-            await executarAnalises(mockDocumento, mockDiagnosticos);
+            await executarAnalises(mockDocumento, mockDiagnosticos, async () => undefined);
 
-            expect(definirResultado).toHaveBeenCalledWith(
-                'file:///test/test.delegua',
-                expect.objectContaining({
-                    lexador: expect.any(Object),
-                    avaliadorSintatico: expect.any(Object),
-                    analisadorSemantico: expect.any(Object)
-                }),
-                expect.any(Object)
-            );
-        });
-    });
-
-    describe('Tratamento de erros', () => {
-        it('deve processar documento mesmo com erro no avaliador sintático', async () => {
-            // Testa que a função não lança erro mesmo quando o avaliador falha
-            mockDocumento.fileName = 'test.pitugues';
-
-            // A função deve completar sem lançar exceção
-            await expect(executarAnalises(mockDocumento, mockDiagnosticos)).resolves.not.toThrow();
-
-            // Deve ter definido resultado no cache mesmo com erro
-            const { definirResultado } = require('@designliquido/delegua-lsp/analise/cache-analise');
-            expect(definirResultado).toHaveBeenCalled();
-        });
-
-        it('deve continuar execução mesmo com erro no analisador semântico', async () => {
-            // Testa que erros no analisador semântico não interrompem a execução
-            mockDocumento.fileName = 'test.delegua';
-
-            // A função deve completar sem lançar exceção
-            await expect(executarAnalises(mockDocumento, mockDiagnosticos)).resolves.not.toThrow();
-
-            // Deve ter definido resultado no cache
-            const { definirResultado } = require('@designliquido/delegua-lsp/analise/cache-analise');
-            expect(definirResultado).toHaveBeenCalled();
-        });
-    });
-
-    describe('Formatação de diagnósticos', () => {
-        it('deve processar diagnósticos semânticos com severidade de erro', async () => {
-            const { AnalisadorSemanticoPitugues } =
-                require('@designliquido/delegua/analisador-semantico/dialetos');
-
-            AnalisadorSemanticoPitugues.mockImplementation(() => ({
-                analisar: jest.fn().mockResolvedValue({
-                    diagnosticos: [{
-                        linha: 1,
-                        mensagem: 'Variável não declarada',
-                        severidade: 'erro'
-                    }]
-                })
-            }));
-
-            jest.resetModules();
-            executarAnalises = require('../../fontes/analise-codigo/index').executarAnalises;
-
-            mockDocumento.fileName = 'test.pitugues';
-            await executarAnalises(mockDocumento, mockDiagnosticos);
-
-            expect(mockDiagnosticos.set).toHaveBeenCalled();
+            const [, publicados] = mockDiagnosticos.set.mock.calls[0];
+            expect(publicados).toHaveLength(2);
+            expect(publicados[0]).toMatchObject({
+                message: "Variável 'x' foi declarada mas nunca usada.",
+                severity: 1,
+                source: 'delegua',
+                code: 'SEMANTICO_VARIAVEL_NAO_UTILIZADA',
+                tags: [1],
+                range: { start: { line: 0, character: 4 }, end: { line: 0, character: 5 } },
+            });
+            // Erro: severidade do VSCode; linha além do fim limitada à última linha.
+            expect(publicados[1].severity).toBe(0);
+            expect(publicados[1].range.start.line).toBe(1);
         });
 
-        it('deve processar diagnósticos semânticos com severidade de aviso', async () => {
-            const { AnalisadorSemanticoPitugues } =
-                require('@designliquido/delegua/analisador-semantico/dialetos');
+        it('publica lista vazia, sem lançar erro, quando o pipeline falha', async () => {
+            executarAnalisesLsp.mockRejectedValue(new Error('falhou'));
+            const espiaConsole = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
-            AnalisadorSemanticoPitugues.mockImplementation(() => ({
-                analisar: jest.fn().mockResolvedValue({
-                    diagnosticos: [{
-                        linha: 2,
-                        mensagem: 'Variável não utilizada',
-                        severidade: 'aviso'
-                    }]
-                })
-            }));
+            await expect(executarAnalises(mockDocumento, mockDiagnosticos, async () => undefined)).resolves.toBeUndefined();
 
-            jest.resetModules();
-            executarAnalises = require('../../fontes/analise-codigo/index').executarAnalises;
-
-            mockDocumento.fileName = 'test.pitugues';
-            await executarAnalises(mockDocumento, mockDiagnosticos);
-
-            expect(mockDiagnosticos.set).toHaveBeenCalled();
+            expect(mockDiagnosticos.set).toHaveBeenCalledWith(mockDocumento.uri, []);
+            espiaConsole.mockRestore();
         });
 
-        it('deve processar diagnósticos com severidade numérica', async () => {
-            const { AnalisadorSemanticoPitugues } =
-                require('@designliquido/delegua/analisador-semantico/dialetos');
+        it('acrescenta os diagnósticos de configuração do LinConEs', async () => {
+            const { verificarConfiguracaoLincones } = require('../../fontes/analise-codigo/verificar-lincones');
+            const diagnosticoLincones = { message: 'configuração inválida' };
+            verificarConfiguracaoLincones.mockResolvedValueOnce([diagnosticoLincones]);
 
-            AnalisadorSemanticoPitugues.mockImplementation(() => ({
-                analisar: jest.fn().mockResolvedValue({
-                    diagnosticos: [{
-                        linha: 3,
-                        mensagem: 'Informação',
-                        severidade: 2
-                    }]
-                })
-            }));
+            await executarAnalises(mockDocumento, mockDiagnosticos, async () => undefined);
 
-            jest.resetModules();
-            executarAnalises = require('../../fontes/analise-codigo/index').executarAnalises;
-
-            mockDocumento.fileName = 'test.pitugues';
-            await executarAnalises(mockDocumento, mockDiagnosticos);
-
-            expect(mockDiagnosticos.set).toHaveBeenCalled();
+            const [, publicados] = mockDiagnosticos.set.mock.calls[0];
+            expect(publicados).toEqual([diagnosticoLincones]);
         });
     });
 
-    describe('Integração com cache', () => {
-        it('deve armazenar resultado completo no cache', async () => {
-            const { definirResultado } = require('@designliquido/delegua-lsp/analise/cache-analise');
-            mockDocumento.fileName = 'test.delegua';
-
-            await executarAnalises(mockDocumento, mockDiagnosticos);
-
-            expect(definirResultado).toHaveBeenCalledTimes(1);
-            const [uri, resultado] = (definirResultado as jest.MockedFunction<any>).mock.calls[0];
-
-            expect(uri).toBe('file:///test/test.delegua');
-            expect(resultado).toHaveProperty('lexador');
-            expect(resultado).toHaveProperty('avaliadorSintatico');
-            expect(resultado).toHaveProperty('analisadorSemantico');
-        });
-    });
-
-    describe('Aliases de contexto Líquido', () => {
-        function configurarAvaliadorComTipos(tipos: Record<string, any>) {
-            const avaliadorMod = require('../../fontes/avaliacao-sintatica/avaliador-sintatico-com-importacao');
-            // Usa 'function' + Object.assign(this, ...) para que instanceof AvaliadorSintaticoComImportacao
-            // retorne true — necessário para que o bloco de declaracoesPreCarregadas seja executado.
-            avaliadorMod.AvaliadorSintaticoComImportacao.mockImplementationOnce(function(this: any) {
+    describe('analisadores de Delégua', () => {
+        async function criarAnalisadoresDelegua(tipos: Record<string, any>, contexto: any) {
+            const modulo = require('../../fontes/avaliacao-sintatica/avaliador-sintatico-analise');
+            modulo.AvaliadorSintaticoAnalise.mockImplementationOnce(function (this: any, contexto: any, caminhoArquivo: any) {
                 Object.assign(this, {
-                    analisar: jest.fn().mockResolvedValue({ declaracoes: [], erros: [] }),
+                    contexto,
+                    caminhoArquivo,
+                    analisar: jest.fn(),
                     preCarregarDefinicoes: jest.fn().mockResolvedValue(undefined),
                     definirContextoLiquido: jest.fn(),
                     tiposDefinidosEmCodigo: tipos,
                 });
             });
+            await executarAnalises(mockDocumento, mockDiagnosticos, async () => contexto);
+            const opcoes = opcoesPassadas();
+            const analisadores = await opcoes.fabricas.delegua({ uri: 'file:///workspace/test.delegua' }, undefined);
+            return { opcoes, analisadores };
         }
 
-        function obterDeclaracoesPreCarregadas(): any[] {
-            const { definirResultado } = require('@designliquido/delegua-lsp/analise/cache-analise');
-            const [, resultado] = definirResultado.mock.calls[0];
-            return resultado.declaracoesPreCarregadas;
-        }
+        it('usa o avaliador de importações do LSP, a partir do caminho do arquivo', async () => {
+            const { analisadores } = await criarAnalisadoresDelegua({}, undefined);
 
-        it('arquivo em projeto com configuracao.delprops fora de /rotas/ com classe Liquido → alias liquido adicionado', async () => {
-            const mockLiquidoClasse = { simbolo: { lexema: 'Liquido' } };
-            configurarAvaliadorComTipos({ Liquido: mockLiquidoClasse });
-
-            mockDocumento.fileName = '/workspace/modelos/inicial.delegua';
-            await executarAnalises(mockDocumento, mockDiagnosticos, async () => criarContextoLiquidoTeste());
-
-            const declaracoes = obterDeclaracoesPreCarregadas();
-            // Liquido (original) + liquido (alias) = 2 entradas
-            expect(declaracoes).toHaveLength(2);
-            expect(declaracoes).toContain(mockLiquidoClasse);
+            expect(analisadores.avaliadorSintatico.caminhoArquivo).toBe('/workspace/test.delegua');
+            expect(analisadores.avaliadorSintatico.contexto.ambiente).toBeDefined();
+            expect(analisadores.avaliadorSintatico.definirContextoLiquido).toHaveBeenCalledWith(false);
+            expect(analisadores.avaliadorSintatico.preCarregarDefinicoes).toHaveBeenCalled();
+            expect(analisadores.lexador).toBeDefined();
+            expect(analisadores.analisadorSemantico).toBeDefined();
         });
 
-        it('arquivo em projeto com configuracao.delprops fora de /rotas/ com Requisicao e Resposta → aliases adicionados', async () => {
-            const mockRequisicao = { simbolo: { lexema: 'Requisicao' } };
-            const mockResposta = { simbolo: { lexema: 'Resposta' } };
-            configurarAvaliadorComTipos({ Requisicao: mockRequisicao, Resposta: mockResposta });
+        it('fora de projeto Líquido, não adiciona aliases e usa a chave de definições normal', async () => {
+            const liquido = { simbolo: { lexema: 'Liquido' } };
+            const { opcoes, analisadores } = await criarAnalisadoresDelegua({ Liquido: liquido }, undefined);
 
-            mockDocumento.fileName = '/workspace/modelos/inicial.delegua';
-            await executarAnalises(mockDocumento, mockDiagnosticos, async () => criarContextoLiquidoTeste());
-
-            const declaracoes = obterDeclaracoesPreCarregadas();
-            // 2 originais (Requisicao, Resposta) + 2 aliases (requisicao, resposta) = 4
-            expect(declaracoes).toHaveLength(4);
-            expect(declaracoes).toContain(mockRequisicao);
-            expect(declaracoes).toContain(mockResposta);
+            expect(Object.keys(analisadores.avaliadorSintatico.tiposDefinidosEmCodigo)).toEqual(['Liquido']);
+            expect(opcoes.chaveDefinicoes()).toBe('sem-workspace::normal');
         });
 
-        it('arquivo em projeto com configuracao.delprops fora de /rotas/ com todas as classes de contexto → todos os aliases adicionados', async () => {
-            const mockLiquido = { simbolo: { lexema: 'Liquido' } };
-            const mockRequisicao = { simbolo: { lexema: 'Requisicao' } };
-            const mockResposta = { simbolo: { lexema: 'Resposta' } };
-            configurarAvaliadorComTipos({
-                Liquido: mockLiquido,
-                Requisicao: mockRequisicao,
-                Resposta: mockResposta,
-            });
+        it('em projeto Líquido, adiciona aliases minúsculos distintos dos originais', async () => {
+            const liquido = { simbolo: { lexema: 'Liquido', linha: 4 }, caminhoArquivoDefinicao: '/def/liquido.delegua' };
+            const requisicao = { simbolo: { lexema: 'Requisicao' } };
+            const resposta = { simbolo: { lexema: 'Resposta' } };
+            const { analisadores } = await criarAnalisadoresDelegua(
+                { Liquido: liquido, Requisicao: requisicao, Resposta: resposta },
+                criarContextoLiquidoTeste()
+            );
 
-            mockDocumento.fileName = '/workspace/modelos/inicial.delegua';
-            await executarAnalises(mockDocumento, mockDiagnosticos, async () => criarContextoLiquidoTeste());
-
-            const declaracoes = obterDeclaracoesPreCarregadas();
-            // 3 originais + 3 aliases = 6
-            expect(declaracoes).toHaveLength(6);
+            const tipos = analisadores.avaliadorSintatico.tiposDefinidosEmCodigo;
+            expect(Object.keys(tipos).sort()).toEqual(
+                ['Liquido', 'Requisicao', 'Resposta', 'liquido', 'requisicao', 'resposta'].sort()
+            );
+            expect(tipos.liquido).not.toBe(liquido);
+            expect(tipos.liquido.simbolo).toEqual({ lexema: 'liquido', linha: 4 });
+            expect(tipos.liquido.caminhoArquivoDefinicao).toBe('/def/liquido.delegua');
+            expect(analisadores.avaliadorSintatico.definirContextoLiquido).toHaveBeenCalledWith(true);
         });
 
-        it('arquivo em /rotas/ sem configuracao.delprops → nenhum alias adicionado', async () => {
-            const mockLiquidoClasse = { simbolo: { lexema: 'Liquido' } };
-            configurarAvaliadorComTipos({ Liquido: mockLiquidoClasse });
+        it('em projeto Líquido sem classes de contexto, não adiciona nada', async () => {
+            const { analisadores } = await criarAnalisadoresDelegua({}, criarContextoLiquidoTeste());
 
-            mockDocumento.fileName = '/workspace/rotas/inicial.delegua';
+            expect(analisadores.avaliadorSintatico.tiposDefinidosEmCodigo).toEqual({});
+        });
+
+        it('em projeto Líquido, usa a chave de definições do projeto', async () => {
+            const { opcoes } = await criarAnalisadoresDelegua({}, criarContextoLiquidoTeste());
+
+            expect(opcoes.chaveDefinicoes()).toBe('file:///workspace::liquido::mvc::delegua');
+        });
+    });
+
+    describe('analisadores de Pituguês', () => {
+        it('usa os analisadores Líquido em projeto Líquido de Pituguês', async () => {
+            mockDocumento.fileName = '/workspace/test.pitugues';
+            await executarAnalises(mockDocumento, mockDiagnosticos, async () => criarContextoLiquidoTeste('pitugues'));
+
+            const analisadores = await opcoesPassadas().fabricas.pitugues();
+
+            expect(analisadores.avaliadorSintatico.liquido).toBe(true);
+            expect(analisadores.analisadorSemantico.liquido).toBe(true);
+        });
+
+        it('usa os analisadores padrão fora de projeto Líquido', async () => {
+            mockDocumento.fileName = '/workspace/test.pitugues';
             await executarAnalises(mockDocumento, mockDiagnosticos, async () => undefined);
 
-            const declaracoes = obterDeclaracoesPreCarregadas();
-            // Apenas o original — sem alias
-            expect(declaracoes).toHaveLength(1);
-            expect(declaracoes[0]).toBe(mockLiquidoClasse);
-        });
+            const analisadores = await opcoesPassadas().fabricas.pitugues();
 
-        it('arquivo em projeto com configuracao.delprops sem classes de contexto em tiposDefinidosEmCodigo → sem erro', async () => {
-            configurarAvaliadorComTipos({});
-
-            mockDocumento.fileName = '/workspace/modelos/inicial.delegua';
-            await expect(executarAnalises(mockDocumento, mockDiagnosticos, async () => criarContextoLiquidoTeste())).resolves.not.toThrow();
-
-            const declaracoes = obterDeclaracoesPreCarregadas();
-            expect(declaracoes).toHaveLength(0);
-        });
-
-        it('alias em projeto detectado tem simbolo.lexema minúsculo e é distinto do original', async () => {
-            const mockLiquidoClasse = { simbolo: { lexema: 'Liquido' } };
-            configurarAvaliadorComTipos({ Liquido: mockLiquidoClasse });
-
-            mockDocumento.fileName = '/workspace/modelos/inicial.delegua';
-            await executarAnalises(mockDocumento, mockDiagnosticos, async () => criarContextoLiquidoTeste());
-
-            const declaracoes = obterDeclaracoesPreCarregadas();
-            const alias = declaracoes.find(d => d !== mockLiquidoClasse);
-            expect(alias).toBeDefined();
-            expect(alias.simbolo.lexema).toBe('liquido');
-            expect(alias).not.toBe(mockLiquidoClasse);
+            expect(analisadores.avaliadorSintatico.liquido).toBeUndefined();
+            expect(analisadores.analisadorSemantico.liquido).toBeUndefined();
         });
     });
 });

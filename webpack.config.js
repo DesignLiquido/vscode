@@ -4,6 +4,7 @@
 
 const path = require('path');
 const webpack = require('webpack');
+const TerserPlugin = require('terser-webpack-plugin');
 
 /**@type {import('webpack').Configuration}*/
 const webConfig = {
@@ -73,6 +74,19 @@ const webConfig = {
           }
         ]
       }
+    ]
+  },
+  // O núcleo de Delégua (desde 1.29.1) e os dialetos não dependem mais de
+  // `constructor.name`, mas bibliotecas ainda podem depender. Por segurança,
+  // a minificação não renomeia classes nem funções (como `--keep-names` no esbuild).
+  optimization: {
+    minimizer: [
+      new TerserPlugin({
+        terserOptions: {
+          keep_classnames: true,
+          keep_fnames: true
+        }
+      })
     ]
   },
   performance: {

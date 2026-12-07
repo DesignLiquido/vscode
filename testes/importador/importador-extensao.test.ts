@@ -2,6 +2,8 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 
 const arquivosExistentes = new Set<string>();
+const conteudosArquivos = new Map<string, string>();
+const diretorios = new Map<string, [string, number][]>();
 
 function criarUri(caminho: string) {
     const caminhoNormalizado = caminho.replace(/\\/g, '/');
@@ -43,19 +45,27 @@ jest.mock('vscode', () => ({
                 if (!arquivosExistentes.has(uri.path)) {
                     throw new Error('Arquivo não encontrado');
                 }
-                return Buffer.from('var a = 1');
+                return Buffer.from(conteudosArquivos.get(uri.path) ?? 'var a = 1');
+            },
+            readDirectory: async (uri: any) => {
+                if (!diretorios.has(uri.path)) {
+                    throw new Error('Diretório não encontrado');
+                }
+                return diretorios.get(uri.path);
             },
         },
     },
 }), { virtual: true });
 
-import { ehCaminhoRelativo, ImportadorExtensao } from '../../fontes/importador';
+import { ehCaminhoRelativo, ehNomePacote, ImportadorExtensao } from '../../fontes/importador';
 
 describe('importador/ImportadorExtensao', () => {
     let importador: ImportadorExtensao;
 
     beforeEach(() => {
         arquivosExistentes.clear();
+        conteudosArquivos.clear();
+        diretorios.clear();
         importador = new ImportadorExtensao({
             mapear: () => ({ simbolos: [], erros: [] }),
         } as any);
@@ -113,5 +123,56 @@ describe('importador/ImportadorExtensao', () => {
     it('lança erro mencionando o caminho quando nenhum arquivo existe', async () => {
         await expect(importador.importar('./inexistente', 0))
             .rejects.toThrow("Erro ao importar arquivo './inexistente'");
+    });
+
+    describe('pacotes da Pacoteca', () => {
+        function instalarPacote(raiz: string, realizacao: string, nome: string, manifesto: string, pontoDeEntrada: string) {
+            const diretorioPacote = `${raiz}/pacotes/${realizacao}/${nome}`;
+            diretorios.set(`${raiz}/pacotes`, [[realizacao, 2]]);
+            arquivosExistentes.add(`${diretorioPacote}/pacoteca.jsonc`);
+            conteudosArquivos.set(`${diretorioPacote}/pacoteca.jsonc`, manifesto);
+            arquivosExistentes.add(`${diretorioPacote}/${pontoDeEntrada}`);
+        }
+
+        it('reconhece nomes de pacote', () => {
+            expect(ehNomePacote('sondagem')).toBe(true);
+            expect(ehNomePacote('meu-pacote')).toBe(true);
+            expect(ehNomePacote('./sondagem')).toBe(false);
+            expect(ehNomePacote('sondagem.delegua')).toBe(false);
+            expect(ehNomePacote('/projeto/sondagem')).toBe(false);
+        });
+
+        it('resolve o pontoDeEntrada do manifesto, subindo diretórios', async () => {
+            instalarPacote(
+                '/projeto',
+                'llvm',
+                'formato',
+                [
+                    '{',
+                    '  // Pacote de teste.',
+                    '  "nome": "formato",',
+                    '  "pontoDeEntrada": "fontes/formato.delegua" /* bloco */',
+                    '}',
+                ].join(String.fromCharCode(10)),
+                'fontes/formato.delegua'
+            );
+
+            const resultado = await importador.importar('formato', 0);
+
+            expect(resultado.caminhoAbsoluto).toBe('/projeto/pacotes/llvm/formato/fontes/formato.delegua');
+        });
+
+        it('usa <nome>.delegua quando o manifesto não informa pontoDeEntrada', async () => {
+            instalarPacote('/projeto/fontes', 'delegua', 'sondagem', '{ "nome": "sondagem" }', 'sondagem.delegua');
+
+            const resultado = await importador.importar('sondagem', 0);
+
+            expect(resultado.caminhoAbsoluto).toBe('/projeto/fontes/pacotes/delegua/sondagem/sondagem.delegua');
+        });
+
+        it('lança erro mencionando o pacote quando ele não está instalado', async () => {
+            await expect(importador.importar('ausente', 0))
+                .rejects.toThrow("pacote 'ausente' não encontrado");
+        });
     });
 });
