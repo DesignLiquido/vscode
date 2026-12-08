@@ -24,7 +24,8 @@ jest.mock('vscode', () => {
             this.path = '/' + normalizar(this.fsPath).replace(/^\//, '');
         }
         static file(caminho: string) { return new Uri(caminho); }
-        static parse(texto: string) { return new Uri(decodeURIComponent(texto.replace(/^file:\/\/\/?/, ''))); }
+        // `file:///tmp/x` → `/tmp/x`; `file:///C:/x` → `C:/x`.
+        static parse(texto: string) { return new Uri(decodeURIComponent(texto.replace(/^file:\/\//, '').replace(/^\/(?=[A-Za-z]:)/, ''))); }
         static joinPath(base: Uri, ...partes: string[]) { return new Uri(pathNode.join(base.fsPath, ...partes)); }
         with(mudancas: { path?: string }) {
             return mudancas?.path ? new Uri(mudancas.path.replace(/^\/([a-zA-Z]:)/, '$1')) : this;

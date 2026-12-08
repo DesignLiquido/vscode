@@ -15,7 +15,7 @@ import tiposDeSimbolos from "@designliquido/delegua/tipos-de-simbolos/delegua";
 import {
     AvaliadorSintaticoComImportacao as AvaliadorSintaticoComImportacaoLsp,
     ContextoImportacaoInterface,
-    ehCaminhoRelativo,
+    ehNomePacote,
 } from "@designliquido/delegua-lsp/analise/avaliador-sintatico-com-importacao";
 
 import { ImportarBiblioteca } from "../construtos";
@@ -60,21 +60,27 @@ export class AvaliadorSintaticoAnalise
     }
 
     protected override aoImportarBiblioteca(importar: Importar, caminhoTexto: string): void {
+        // Bibliotecas com definições publicadas pelas realizações já são tipadas pelo LSP.
+        const nomeLocal = importar.simboloTudo?.lexema;
+        if (nomeLocal && this.bibliotecasPorNomeLocal.has(nomeLocal)) {
+            return;
+        }
         if (!registrarBibliotecaDelegua(this, caminhoTexto)) {
             return;
         }
         // `importar tudo como j de "json"`: as chamadas são tipadas pelo nome usado no código.
-        const nomeLocal = importar.simboloTudo?.lexema;
         if (nomeLocal && nomeLocal !== caminhoTexto) {
             this.primitivasConhecidas[nomeLocal] = this.primitivasConhecidas[caminhoTexto];
         }
     }
 
     /**
-     * `var json = importar("json")`: bibliotecas recebem seus tipos; arquivos
-     * seguem o comportamento do núcleo.
+     * `var json = importar("json")`: bibliotecas recebem seus tipos, das definições
+     * publicadas pelas realizações ou, na falta delas, da biblioteca instalada. Arquivos e
+     * pacotes da Pacoteca instalados no projeto (que prevalecem sobre bibliotecas
+     * de mesmo nome) são resolvidos pelo avaliador do LSP, com tipo `módulo`.
      */
-    protected override async construtoImportar(): Promise<any> {
+    override async construtoImportar(): Promise<any> {
         const inicio = this.atual;
         this.consumir(tiposDeSimbolos.PARENTESE_ESQUERDO, "Esperado '(' após declaração.");
         const caminho = await this.expressao();
@@ -82,13 +88,30 @@ export class AvaliadorSintaticoAnalise
 
         const literalCaminho = caminho as Literal;
         const caminhoTexto = String(literalCaminho?.valor ?? '');
-        if (literalCaminho instanceof Literal && !ehCaminhoRelativo(caminhoTexto) && !caminhoTexto.endsWith('.delegua')) {
-            registrarBibliotecaDelegua(this, caminhoTexto);
-            return new ImportarBiblioteca(literalCaminho.hashArquivo, literalCaminho.linha, caminhoTexto);
+        if (
+            literalCaminho instanceof Literal &&
+            this.ehImportacaoDeBiblioteca(caminhoTexto) &&
+            !(await this.ehPacoteInstalado(caminhoTexto))
+        ) {
+            const construto = new ImportarBiblioteca(literalCaminho.hashArquivo, literalCaminho.linha, caminhoTexto);
+            construto.bibliotecaImportada = await this.localizarBiblioteca(caminhoTexto);
+            if (!construto.bibliotecaImportada) {
+                registrarBibliotecaDelegua(this, caminhoTexto);
+            }
+            return construto;
         }
 
         this.atual = inicio;
         return await super.construtoImportar();
+    }
+
+    /** Se há pacote da Pacoteca com esse nome instalado para o projeto do arquivo. */
+    protected async ehPacoteInstalado(nome: string): Promise<boolean> {
+        if (!this.caminhoArquivo || !ehNomePacote(nome)) {
+            return false;
+        }
+        const diretorio = this.contexto.ambiente.caminhos.dirname(this.caminhoArquivo);
+        return (await this.localizarPacote(nome, diretorio)) !== undefined;
     }
 
     override async finalizarChamada(entidadeChamada: ConstrutoInterface, tipoPrimitiva?: string | undefined): Promise<Chamada> {
@@ -173,8 +196,14 @@ export class AvaliadorSintaticoAnalise
         // aliases do contexto Líquido), que o núcleo apagaria ao reiniciar os tipos.
         this.definicoesPreCarregadas = { ...this.definicoesPreCarregadas, ...this.tiposDefinidosEmCodigo };
         const resultado = await super.analisar(retornoLexador, hashArquivo);
-        // Declarações do arquivo prevalecem sobre as pré-carregadas de mesmo nome.
-        this.tiposDefinidosEmCodigo = { ...this.definicoesPreCarregadas, ...this.tiposDefinidosEmCodigo };
+        // Declarações do arquivo prevalecem sobre as pré-carregadas de mesmo nome,
+        // e tipos prevalecem sobre funções, variáveis e constantes importadas
+        // (registradas pelo avaliador do LSP durante a análise).
+        this.tiposDefinidosEmCodigo = {
+            ...Object.fromEntries(this.declaracoesImportadas),
+            ...this.definicoesPreCarregadas,
+            ...this.tiposDefinidosEmCodigo,
+        };
         return resultado;
     }
 }

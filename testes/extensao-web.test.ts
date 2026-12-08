@@ -14,6 +14,7 @@ jest.mock('vscode', () => ({
     },
     workspace: {
         workspaceFolders: undefined,
+        registerTextDocumentContentProvider: jest.fn(() => ({ dispose: jest.fn() })),
         fs: {
             writeFile: jest.fn(async () => undefined),
         },
@@ -121,7 +122,11 @@ jest.mock('../fontes/visoes/fluxogramas/geracao-fluxogramas-web', () => ({ gerar
 jest.mock('../fontes/acoes-codigo/delegua-provedor-acoes-codigo', () => ({
     DeleguaProvedorAcoesCodigo: class { static tiposAcoesRapidas = []; },
 }));
-jest.mock('../fontes/definicao', () => ({ DeleguaProvedorDefinicao: class {} }));
+jest.mock('../fontes/definicao', () => ({
+    DeleguaProvedorDefinicao: class {},
+    ESQUEMA_DOCUMENTO_NATIVO: 'delegua-nativo',
+    ProvedorDocumentoNativo: class {},
+}));
 jest.mock('../fontes/referencias', () => ({ DeleguaProvedorReferencias: class {} }));
 jest.mock('../fontes/renomeacao', () => ({ DeleguaProvedorRenomeacao: class {} }));
 jest.mock('@designliquido/delegua-lsp/analise/cache-analise');

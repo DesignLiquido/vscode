@@ -46,7 +46,8 @@ import { PituguesProvedorDicasInsercao } from './dicas-insercao/pitugues';
 import { DeleguaProvedorTokensSemanticos, LEGENDA_TOKENS_SEMANTICOS } from './tokens-semanticos/delegua';
 import { PituguesProvedorTokensSemanticos } from './tokens-semanticos/pitugues';
 import { DeleguaProvedorSimbolosTrabalho } from './simbolos-trabalho/delegua';
-import { DeleguaProvedorDefinicao } from './definicao';
+import { DeleguaProvedorDefinicao, ESQUEMA_DOCUMENTO_NATIVO, ProvedorDocumentoNativo } from './definicao';
+import { registrarAnalisadorSobDemanda } from './analise-codigo/garantia-analise';
 import { definirFabricaPainelWebView } from './mecanismo-importacao-bibliotecas';
 import { DeleguaProvedorReferencias } from './referencias';
 import { DeleguaProvedorRenomeacao, registrarRenomeacaoArquivosDelegua } from './renomeacao';
@@ -108,6 +109,12 @@ export function activate(context: vscode.ExtensionContext) {
     );
 
     const diagnosticosDelegua = vscode.languages.createDiagnosticCollection("delegua");
+    // Provedores que dependem da análise (documentação, definição, dicas) analisam
+    // o documento quando o resultado não está na cache.
+    registrarAnalisadorSobDemanda(documento => executarAnalises(documento, diagnosticosDelegua));
+    context.subscriptions.push(
+        vscode.workspace.registerTextDocumentContentProvider(ESQUEMA_DOCUMENTO_NATIVO, new ProvedorDocumentoNativo())
+    );
 	context.subscriptions.push(diagnosticosDelegua);
 
     const diagnosticsDelprops = vscode.languages.createDiagnosticCollection("delprops");

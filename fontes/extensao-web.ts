@@ -68,7 +68,8 @@ import { EguaProvedorSimbolosDocumento } from './simbolos-documento/egua';
 import { GerenciadorVisoesFluxograma } from './visoes/fluxogramas/gerenciador-visoes-fluxograma';
 import { gerarFluxogramaWeb } from './visoes/fluxogramas/geracao-fluxogramas-web';
 import { DeleguaProvedorAcoesCodigo } from './acoes-codigo/delegua-provedor-acoes-codigo';
-import { DeleguaProvedorDefinicao } from './definicao';
+import { DeleguaProvedorDefinicao, ESQUEMA_DOCUMENTO_NATIVO, ProvedorDocumentoNativo } from './definicao';
+import { registrarAnalisadorSobDemanda } from './analise-codigo/garantia-analise';
 import { DeleguaProvedorReferencias } from './referencias';
 import { DeleguaProvedorRenomeacao } from './renomeacao';
 
@@ -131,6 +132,12 @@ async function traduzirWeb(origem: string, destino: string, alvo: string) {
  */
 export function activate(context: vscode.ExtensionContext) {
     const diagnosticosDelegua = vscode.languages.createDiagnosticCollection("delegua");
+    // Provedores que dependem da análise (documentação, definição, dicas) analisam
+    // o documento quando o resultado não está na cache.
+    registrarAnalisadorSobDemanda(documento => executarAnalises(documento, diagnosticosDelegua));
+    context.subscriptions.push(
+        vscode.workspace.registerTextDocumentContentProvider(ESQUEMA_DOCUMENTO_NATIVO, new ProvedorDocumentoNativo())
+    );
     context.subscriptions.push(diagnosticosDelegua);
 
     const diagnosticsDelprops = vscode.languages.createDiagnosticCollection("delprops");
