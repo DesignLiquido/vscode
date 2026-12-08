@@ -37,6 +37,8 @@ jest.mock('vscode', () => ({
         Directory: 2
     },
     workspace: {
+
+        getConfiguration: () => ({ get: () => undefined }),
         workspaceFolders: [],
         fs: {
             readDirectory: async () => [],

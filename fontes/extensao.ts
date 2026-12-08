@@ -48,6 +48,7 @@ import { PituguesProvedorTokensSemanticos } from './tokens-semanticos/pitugues';
 import { DeleguaProvedorSimbolosTrabalho } from './simbolos-trabalho/delegua';
 import { DeleguaProvedorDefinicao, ESQUEMA_DOCUMENTO_NATIVO, ProvedorDocumentoNativo } from './definicao';
 import { registrarAnalisadorSobDemanda } from './analise-codigo/garantia-analise';
+import { registrarReanaliseAoMudarDefinicoesModulos } from './configuracao/definicoes-modulos';
 import { definirFabricaPainelWebView } from './mecanismo-importacao-bibliotecas';
 import { DeleguaProvedorReferencias } from './referencias';
 import { DeleguaProvedorRenomeacao, registrarRenomeacaoArquivosDelegua } from './renomeacao';
@@ -112,6 +113,7 @@ export function activate(context: vscode.ExtensionContext) {
     // Provedores que dependem da análise (documentação, definição, dicas) analisam
     // o documento quando o resultado não está na cache.
     registrarAnalisadorSobDemanda(documento => executarAnalises(documento, diagnosticosDelegua));
+    registrarReanaliseAoMudarDefinicoesModulos(context, documento => executarAnalises(documento, diagnosticosDelegua));
     context.subscriptions.push(
         vscode.workspace.registerTextDocumentContentProvider(ESQUEMA_DOCUMENTO_NATIVO, new ProvedorDocumentoNativo())
     );

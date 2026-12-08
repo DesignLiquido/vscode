@@ -15,6 +15,12 @@ import {
     localizarMembroModulo,
 } from '@designliquido/delegua-lsp/capacidades/membros-modulos';
 import type { ModuloBibliotecaInterface } from '@designliquido/delegua-lsp/definicoes-modulos/leitor';
+import {
+    descreverOrigemNativa,
+    localizarMetodoEstrangeiro,
+    origemNativaClasse,
+    OrigemNativaInterface,
+} from '@designliquido/delegua-lsp/capacidades/origem-nativa';
 import { formatarPrimitivas, funcoesNativasDelegua } from '../bibliotecas';
 import { obterClasseNativa } from '../bibliotecas/classes-nativas';
 import { primitivasMetodosLiquido, objetosEmRotaLiquido, metodosRespostaLiquido, metodosLinCones } from '../bibliotecas/primitivas-liquido';
@@ -92,6 +98,10 @@ export class DeleguaProvedorDocumentacaoEmEditor
             if (membroBiblioteca) {
                 return this.hoverMembroBiblioteca(membroBiblioteca.biblioteca, membroBiblioteca.membro);
             }
+            const metodoEstrangeiro = localizarMetodoEstrangeiro(resultadoAnalise, textoAntesPalavra, palavra);
+            if (metodoEstrangeiro) {
+                return this.hoverMetodoEstrangeiro(metodoEstrangeiro.classe, metodoEstrangeiro.metodo, metodoEstrangeiro.origem);
+            }
             const tipoReceptor = resolverTipoReceptor(textoAntesPalavra, declaracoesDocumento, linhaAtual);
             return this.hoverPropriedadeClasse(palavra, textoAntesPalavra, linhaAtual, todasDeclaracoes)
                 ?? this.hoverMetodoDePrimitiva(palavra, tipoReceptor)
@@ -144,6 +154,32 @@ export class DeleguaProvedorDocumentacaoEmEditor
     ): vscode.Hover {
         const prefixo = membro.tipo === 'classe' ? '' : `(${biblioteca.nome}) `;
         return this.hoverAssinatura(prefixo + membro.assinatura, membro.documentacao);
+    }
+
+    /**
+     * Método de classe estrangeira (`Nativo.dobro`, `m.Nativo.dobro`): assinatura,
+     * documentação e a função nativa que o realiza.
+     */
+    private hoverMetodoEstrangeiro(classe: Classe, metodo: FuncaoDeclaracao, origem: OrigemNativaInterface): vscode.Hover {
+        const parametros = metodo.funcao.parametros
+            .map((p: any) => `${p.nome.lexema}: ${p.tipoDado || 'qualquer'}`)
+            .join(', ');
+        const tipoRetorno = desembrulharTipoFuncao(metodo.tipo || 'qualquer');
+        const doc = new vscode.MarkdownString();
+        doc.appendCodeblock(`(${classe.simbolo.lexema}) ${metodo.simbolo.lexema}(${parametros}): ${tipoRetorno}`, 'delegua');
+        if (metodo.documentacao) {
+            const conteudo = metodo.documentacao as unknown as ComentarioComoConstruto;
+            formatarDocumentacaoDocumentario(doc, extrairTextoDocumentacao(conteudo.conteudo));
+        }
+        return new vscode.Hover(this.acrescentarOrigemNativa(doc, origem));
+    }
+
+    /** Acrescenta à documentação a origem nativa de uma classe estrangeira ou de seu método. */
+    private acrescentarOrigemNativa(doc: vscode.MarkdownString, origem: OrigemNativaInterface | undefined): vscode.MarkdownString {
+        if (origem) {
+            doc.appendMarkdown(`\n\n${descreverOrigemNativa(origem)}`);
+        }
+        return doc;
     }
 
     /** Nome local de uma biblioteca (`rede`, em `var rede = importar("rede")`). */
@@ -559,7 +595,10 @@ export class DeleguaProvedorDocumentacaoEmEditor
             return undefined;
         }
 
-        const prefixo = (declaracaoClasse as any).abstrata ? '(classe abstrata)' : '(classe)';
+        const prefixo = declaracaoClasse.estrangeira
+            ? '(classe estrangeira)'
+            : (declaracaoClasse as any).abstrata ? '(classe abstrata)' : '(classe)';
+        const origem = origemNativaClasse(declaracaoClasse);
         let assinatura = `${prefixo} ${declaracaoClasse.simbolo.lexema}`;
 
         if (declaracaoClasse.superClasses?.length) {
@@ -581,7 +620,7 @@ export class DeleguaProvedorDocumentacaoEmEditor
         if (declaracaoClasse.documentacao) {
             const conteudoComentario = declaracaoClasse.documentacao as unknown as ComentarioComoConstruto;
             formatarDocumentacaoDocumentario(doc, extrairTextoDocumentacao(conteudoComentario.conteudo));
-            return new vscode.Hover(doc);
+            return new vscode.Hover(this.acrescentarOrigemNativa(doc, origem));
         }
 
         const caminhoImportado = (declaracaoClasse as any).caminhoArquivoDefinicao as string | undefined;
@@ -605,7 +644,7 @@ export class DeleguaProvedorDocumentacaoEmEditor
             }
         }
 
-        return new vscode.Hover(doc);
+        return new vscode.Hover(this.acrescentarOrigemNativa(doc, origem));
     }
 
     private async lerConteudoArquivo(caminho: string): Promise<string> {

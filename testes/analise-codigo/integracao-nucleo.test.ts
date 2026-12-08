@@ -57,6 +57,8 @@ jest.mock('vscode', () => {
         DiagnosticTag: { Unnecessary: 1, Deprecated: 2 },
         FileType: { File: 1, Directory: 2 },
         workspace: {
+
+            getConfiguration: () => ({ get: () => undefined }),
             workspaceFolders: [],
             textDocuments: [],
             getWorkspaceFolder: () => undefined,

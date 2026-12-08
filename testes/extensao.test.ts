@@ -22,6 +22,8 @@ jest.mock('vscode', () => ({
         onDidRenameFiles: jest.fn(() => ({ dispose: jest.fn() })),
         onDidOpenTextDocument: jest.fn(() => ({ dispose: jest.fn() })),
         onDidChangeTextDocument: jest.fn(() => ({ dispose: jest.fn() })),
+
+        onDidChangeConfiguration: jest.fn(() => ({ dispose: jest.fn() })),
         onDidCloseTextDocument: jest.fn(() => ({ dispose: jest.fn() })),
         onDidSaveTextDocument: jest.fn(() => ({ dispose: jest.fn() })),
         onDidCreateFiles: jest.fn(() => ({ dispose: jest.fn() })),
@@ -262,6 +264,8 @@ describe('Extensão VSCode - Design Líquido', () => {
             (vscode.workspace.onDidRenameFiles as jest.Mock).mockImplementation(() => criarDisposable());
             (vscode.workspace.onDidOpenTextDocument as jest.Mock).mockImplementation(() => criarDisposable());
             (vscode.workspace.onDidChangeTextDocument as jest.Mock).mockImplementation(() => criarDisposable());
+
+            (vscode.workspace.onDidChangeConfiguration as jest.Mock).mockImplementation(() => criarDisposable());
             (vscode.workspace.onDidCloseTextDocument as jest.Mock).mockImplementation(() => criarDisposable());
             (vscode.workspace.onDidSaveTextDocument as jest.Mock).mockImplementation(() => criarDisposable());
             (vscode.workspace.onDidCreateFiles as jest.Mock).mockImplementation(() => criarDisposable());
