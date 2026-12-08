@@ -1,5 +1,25 @@
 # Histórico de Modificações
 
+## 0.30.1
+
+- Membros de bibliotecas (`importar("rede")`, `importar("json")`, `importar("arquivos")` etc.) passam a ter tipos, documentação ao passar o mouse, completude e "Ir para definição", a partir das definições publicadas por cada realização (`definicoes-modulos.json` do `delegua-llvm` e do `delegua-node`) (#141):
+  - "Ir para definição" abre um documento somente leitura com as assinaturas do módulo;
+  - Bibliotecas que antes não podiam ser carregadas dentro da extensão, como `json`, `arquivos` e `rede`, também passam a ser tipadas;
+  - Quando o projeto declara realizações em `pacoteca.jsonc`, as definições seguem essa ordem; sem declaração, a precedência é `llvm`, `cgd`, `node`.
+- Nova configuração `delegua.definicoesModulos.caminhos`, com os arquivos `definicoes-modulos.json` a usar por realização (por exemplo, `{ "llvm": "../delegua-llvm/definicoes-modulos.json" }`). Esses arquivos prevalecem sobre o pacote da realização instalado no projeto e sobre as definições que acompanham a extensão (#143).
+- Membros de módulos de pacotes da Pacoteca (`var m = importar("pacote")`): documentação ao passar o mouse, completude e "Ir para definição" de `m.membro`, para funções, classes, interfaces, variáveis e constantes. `importar("x")` passa a resolver um pacote instalado antes de uma biblioteca de mesmo nome (#141).
+- Classes estrangeiras (`classe estrangeira` com `@definicao`) e seus métodos mostram a origem nativa ao passar o mouse: biblioteca, prefixo e símbolo C (#143).
+- Correções de documentação, definição e dicas de inserção (#141):
+  - Funções, variáveis e constantes importadas voltam a ter documentação e definição (regressão da versão 0.30.0);
+  - Documentação e definição de classes nativas (`Excecao`, `Objeto`), de `super` e de `importar`;
+  - "Ir para definição" de elementos nativos abre um documento somente leitura com suas assinaturas;
+  - Tipos resolvidos por escopo (variáveis locais, parâmetros e literais) para métodos de primitivas e receptores de métodos;
+  - Documentação, definição e demais recursos voltam a funcionar quando o resultado da análise expira da cache;
+  - Dicas de inserção (_inlay hints_) reescritas: linha e coluna corretas, apenas tipos inferidos, corpos de funções incluídos e importações resolvidas.
+- `delegua-lsp` atualizado para a versão 0.2.1:
+  - Definições e referências apontam a coluna correta (antes, um caractere à direita);
+  - Definições de módulos atualizadas com o `delegua-llvm` 11.2.0 e o `delegua-node` 1.26.0, em que as bibliotecas `arquivos`, `criptografia`, `csv`, `json`, `matematica` e `tempo` têm a mesma interface nas duas realizações.
+
 ## 0.30.0
 
 - Diagnósticos de Delégua passam a ser produzidos pelo mesmo _pipeline_ de análise do servidor LSP (`delegua-lsp`), eliminando a maior parte dos avisos e erros espúrios em código válido: no corpus de testes do LSP, havia 46 diagnósticos, dos quais 31 eram falsos positivos; agora restam 15, todos verdadeiros (#140).

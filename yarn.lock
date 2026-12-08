@@ -466,10 +466,10 @@
   resolved "https://registry.yarnpkg.com/@designliquido/delegua-json/-/delegua-json-0.3.1.tgz#f2bb496097862e00040d5ef17811e793eb6025af"
   integrity sha512-ULXkyBCNWdZjWV3shNeIfiRKdduYJoXzDe9LXzADvV1PAEr65+HQX0H8S6t0cGK7LuRW0WI+RUSJhRBsoGpVUw==
 
-"@designliquido/delegua-lsp@^0.2.0":
-  version "0.2.0"
-  resolved "https://registry.yarnpkg.com/@designliquido/delegua-lsp/-/delegua-lsp-0.2.0.tgz#1a0271ebd411d89383a27549c8972935e9192ab1"
-  integrity sha512-hfz18JZwyUfzQi8HYzhoVew7UQSkHfbBXIKNVAc8xZLYpvhHj0Dy0QtBJQCylne23UflvU55lTuW/WEQLd2o+w==
+"@designliquido/delegua-lsp@^0.2.1":
+  version "0.2.1"
+  resolved "https://registry.yarnpkg.com/@designliquido/delegua-lsp/-/delegua-lsp-0.2.1.tgz#55e4a117f6f7038dc867077945098784da911245"
+  integrity sha512-N0MERBdx65c9/TW36Y6agTscl3ERb8CgrcxEy0GtkHEn7OGJYUYyndjtcdQR6Lu0uYqRdpeTUtRObM3pCNvlBg==
   dependencies:
     vscode-languageserver "^9.0.1"
     vscode-languageserver-textdocument "^1.0.12"
