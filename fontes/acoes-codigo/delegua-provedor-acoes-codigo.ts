@@ -1,8 +1,15 @@
-﻿import * as vscode from 'vscode';
+import * as vscode from 'vscode';
 
 import { obterResultado } from '@designliquido/delegua-lsp/analise/cache-analise';
 import { CorrecaoSugeridaInterface } from '@designliquido/delegua/interfaces';
 import { CorrecaoImplementacaoInterface, MembroInterfaceFaltandoInterface } from '@designliquido/delegua/interfaces/avaliador-sintatico';
+
+import {
+    analisarConfiguracaoLinconesDelprops,
+    CODIGO_DIAGNOSTICO_LINCONES,
+    encontrarRaizProjeto,
+    MENSAGEM_AVISO_LINCONES
+} from '../analise-codigo/verificar-lincones';
 
 const CODIGOS_SIMBOLO_AUSENTE = new Set<string>([
     'SEMANTICO_TIPO_DESCONHECIDO',
@@ -27,12 +34,17 @@ export class DeleguaProvedorAcoesCodigo implements vscode.CodeActionProvider {
         context: vscode.CodeActionContext,
         token: vscode.CancellationToken
     ): Promise<vscode.CodeAction[] | undefined> {
-        const resultado = obterResultado(documento.uri.toString());
-        if (!resultado?.analisadorSemantico?.diagnosticos) {
-            return;
+        const acoes: vscode.CodeAction[] = [];
+
+        const acaoLincones = await this.criarAcaoRapidaLincones(documento, context.diagnostics);
+        if (acaoLincones) {
+            acoes.push(acaoLincones);
         }
 
-        const acoes: vscode.CodeAction[] = [];
+        const resultado = obterResultado(documento.uri.toString());
+        if (!resultado?.analisadorSemantico?.diagnosticos) {
+            return acoes.length ? acoes : undefined;
+        }
 
         for (const diagnosticoVscode of context.diagnostics) {
             // Encontra um diagnóstico semântico correspondente ao diagnóstico do VSCode, verificando se há correções disponíveis.
@@ -168,6 +180,70 @@ export class DeleguaProvedorAcoesCodigo implements vscode.CodeActionProvider {
         }
 
         return acoes;
+    }
+
+    private async criarAcaoRapidaLincones(
+        documento: vscode.TextDocument,
+        diagnosticos: readonly vscode.Diagnostic[]
+    ): Promise<vscode.CodeAction | undefined> {
+        const diagnosticosLincones = (diagnosticos || []).filter(
+            d => d.code === CODIGO_DIAGNOSTICO_LINCONES || d.message === MENSAGEM_AVISO_LINCONES
+        );
+        if (!diagnosticosLincones.length) {
+            return undefined;
+        }
+
+        const raizProjeto = await encontrarRaizProjeto(documento.uri);
+        if (!raizProjeto) {
+            return undefined;
+        }
+
+        const uriDelprops = vscode.Uri.joinPath(raizProjeto, 'configuracao.delprops');
+        let conteudoDelprops: string;
+        try {
+            const bytes = await vscode.workspace.fs.readFile(uriDelprops);
+            conteudoDelprops = new TextDecoder().decode(bytes);
+        } catch {
+            return undefined;
+        }
+
+        const { temTecnologia, temCaminho } = analisarConfiguracaoLinconesDelprops(conteudoDelprops);
+        const entradasFaltando: string[] = [];
+        if (!temTecnologia) {
+            entradasFaltando.push("liquido.dados.lincones.tecnologia = 'sqlite'");
+        }
+        if (!temCaminho) {
+            entradasFaltando.push("liquido.dados.lincones.caminho = ':memory:'");
+        }
+        if (!entradasFaltando.length) {
+            return undefined;
+        }
+
+        const linhas = conteudoDelprops.split('\n');
+        const ultimaLinha = Math.max(0, linhas.length - 1);
+        const ultimaColuna = linhas[ultimaLinha]?.length ?? 0;
+
+        let prefixo = '';
+        if (conteudoDelprops.trim().length > 0) {
+            if (conteudoDelprops.endsWith('\n\n') || conteudoDelprops.endsWith('\r\n\r\n')) {
+                prefixo = '';
+            } else if (conteudoDelprops.endsWith('\n')) {
+                prefixo = '\n';
+            } else {
+                prefixo = '\n\n';
+            }
+        }
+
+        const textoInsercao = `${prefixo}${entradasFaltando.join('\n')}\n`;
+        const acao = new vscode.CodeAction(
+            'Adicionar configuração padrão do LinConEs (SQLite) em configuracao.delprops',
+            vscode.CodeActionKind.QuickFix
+        );
+        acao.edit = new vscode.WorkspaceEdit();
+        acao.edit.insert(uriDelprops, new vscode.Position(ultimaLinha, ultimaColuna), textoInsercao);
+        acao.diagnostics = diagnosticosLincones;
+        acao.isPreferred = true;
+        return acao;
     }
 
     private async criarAcoesRapidasImportacaoSemDiagnostico(
