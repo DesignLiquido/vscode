@@ -1,4 +1,4 @@
-﻿// @ts-nocheck - Ignora erros de tipo nos mocks complexos
+// @ts-nocheck - Ignora erros de tipo nos mocks complexos
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import * as vscode from 'vscode';
 
@@ -31,6 +31,18 @@ jest.mock('vscode', () => {
         constructor(public title: string, public kind: any) {}
     }
 
+    function joinCaminho(base: { path: string }, ...segmentos: string[]): { path: string } {
+        const partes = (base?.path || '').split('/').filter((p: string) => p !== '');
+        for (const seg of segmentos) {
+            if (seg === '..') {
+                partes.pop();
+            } else {
+                partes.push(seg);
+            }
+        }
+        return { path: '/' + partes.join('/') };
+    }
+
     return {
         CodeAction: MockCodeAction,
         CodeActionKind: {
@@ -41,8 +53,15 @@ jest.mock('vscode', () => {
         Position: class Position {
             constructor(public line: number, public character: number) {}
         },
+        Uri: {
+            joinPath: joinCaminho
+        },
         workspace: {
-            findFiles: jest.fn().mockResolvedValue([])
+            findFiles: jest.fn().mockResolvedValue([]),
+            fs: {
+                stat: jest.fn().mockRejectedValue(new Error('não encontrado')),
+                readFile: jest.fn().mockRejectedValue(new Error('não encontrado'))
+            }
         }
     };
 }, { virtual: true });
@@ -688,6 +707,77 @@ describe('acoes-codigo/DeleguaProvedorAcoesCodigo', () => {
             );
             expect(acaoImportacao.edit._insertions[0].newText)
                 .toContain('importar { AvaliadorSintatico } de "./avaliador-sintatico/avaliador-sintatico.delegua"');
+        });
+    });
+
+    describe('Quick Fix de configuração do LinConEs (SQLite)', () => {
+        const MENSAGEM_LINCONES = "Suporte a LinConEs não parece estar configurado apropriadamente. Verifique se seu arquivo `configuracao.delprops` na raiz do seu projeto possui entradas `liquido.dados.lincones.tecnologia` e `liquido.dados.lincones.caminho` com valores válidos.";
+
+        function configurarDelprops(caminhoDelprops: string, conteudo: string) {
+            (vscode as any).workspace.fs.stat.mockImplementation((uri: any) => {
+                if (uri.path === caminhoDelprops) return Promise.resolve({});
+                return Promise.reject(new Error('não encontrado'));
+            });
+            (vscode as any).workspace.fs.readFile.mockResolvedValue(new TextEncoder().encode(conteudo));
+        }
+
+        function criarDocumentoRota() {
+            return {
+                uri: {
+                    toString: () => 'file:///projeto/rotas/artigos/inicial.delegua',
+                    path: '/projeto/rotas/artigos/inicial.delegua'
+                },
+                fileName: '/projeto/rotas/artigos/inicial.delegua',
+                lineAt: jest.fn().mockReturnValue({ text: 'lincones.executar("SELECIONAR * DE artigos")' }),
+                lineCount: 1,
+                getText: jest.fn().mockReturnValue('lincones.executar("SELECIONAR * DE artigos")')
+            };
+        }
+
+        it('deve sugerir adicionar tecnologia e caminho padrão SQLite em configuracao.delprops mesmo sem análise semântica', async () => {
+            obterResultado.mockReturnValue(undefined);
+            configurarDelprops('/projeto/configuracao.delprops', "liquido.arquetipo = 'mvc'\n");
+
+            const diagnostico = {
+                code: 'LIQUIDO_LINCONES_NAO_CONFIGURADO',
+                message: MENSAGEM_LINCONES
+            };
+
+            const acoes = await provedor.provideCodeActions(criarDocumentoRota(), mockRange, criarContexto([diagnostico]), mockToken);
+
+            expect(acoes).toHaveLength(1);
+            expect(acoes[0].title).toBe('Adicionar configuração padrão do LinConEs (SQLite) em configuracao.delprops');
+            expect(acoes[0].isPreferred).toBe(true);
+            expect(acoes[0].diagnostics).toEqual([diagnostico]);
+            expect(acoes[0].edit._insertions).toHaveLength(1);
+            expect(acoes[0].edit._insertions[0].uri.path).toBe('/projeto/configuracao.delprops');
+            expect(acoes[0].edit._insertions[0].newText).toContain("liquido.dados.lincones.tecnologia = 'sqlite'");
+            expect(acoes[0].edit._insertions[0].newText).toContain("liquido.dados.lincones.caminho = ':memory:'");
+        });
+
+        it('deve adicionar apenas a entrada faltante quando tecnologia já existe', async () => {
+            obterResultado.mockReturnValue(undefined);
+            configurarDelprops('/projeto/configuracao.delprops', "liquido.dados.lincones.tecnologia = 'sqlite'\n");
+
+            const diagnostico = { message: MENSAGEM_LINCONES };
+            const acoes = await provedor.provideCodeActions(criarDocumentoRota(), mockRange, criarContexto([diagnostico]), mockToken);
+
+            expect(acoes).toHaveLength(1);
+            const texto = acoes[0].edit._insertions[0].newText;
+            expect(texto).not.toContain('liquido.dados.lincones.tecnologia');
+            expect(texto).toContain("liquido.dados.lincones.caminho = ':memory:'");
+        });
+
+        it('deve gerar uma única ação para múltiplos diagnósticos LinConEs', async () => {
+            obterResultado.mockReturnValue(undefined);
+            configurarDelprops('/projeto/configuracao.delprops', '');
+
+            const d1 = { code: 'LIQUIDO_LINCONES_NAO_CONFIGURADO', message: MENSAGEM_LINCONES };
+            const d2 = { code: 'LIQUIDO_LINCONES_NAO_CONFIGURADO', message: MENSAGEM_LINCONES };
+            const acoes = await provedor.provideCodeActions(criarDocumentoRota(), mockRange, criarContexto([d1, d2]), mockToken);
+
+            expect(acoes).toHaveLength(1);
+            expect(acoes[0].diagnostics).toEqual([d1, d2]);
         });
     });
 });

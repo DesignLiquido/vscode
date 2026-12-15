@@ -1,5 +1,23 @@
 import * as vscode from 'vscode';
 
+export const CODIGO_DIAGNOSTICO_LINCONES = 'LIQUIDO_LINCONES_NAO_CONFIGURADO';
+export const MENSAGEM_AVISO_LINCONES =
+    "Suporte a LinConEs não parece estar configurado apropriadamente. Verifique se seu arquivo `configuracao.delprops` na raiz do seu projeto possui entradas `liquido.dados.lincones.tecnologia` e `liquido.dados.lincones.caminho` com valores válidos.";
+
+export function analisarConfiguracaoLinconesDelprops(conteudoDelprops: string): {
+    temTecnologia: boolean;
+    temCaminho: boolean;
+} {
+    const linhasDelprops = conteudoDelprops.split('\n');
+    const temTecnologia = linhasDelprops.some(linha =>
+        /^liquido\.dados\.lincones\.tecnologia\s*=\s*.+/.test(linha.replace(/\/\/.*$/, '').trim())
+    );
+    const temCaminho = linhasDelprops.some(linha =>
+        /^liquido\.dados\.lincones\.caminho\s*=\s*.+/.test(linha.replace(/\/\/.*$/, '').trim())
+    );
+    return { temTecnologia, temCaminho };
+}
+
 export async function encontrarRaizProjeto(uriArquivo: vscode.Uri): Promise<vscode.Uri | null> {
     let diretorio = vscode.Uri.joinPath(uriArquivo, '..');
 
@@ -49,22 +67,17 @@ export async function verificarConfiguracaoLincones(documento: vscode.TextDocume
         return diagnosticos;
     }
 
-    const linhasDelprops = conteudoDelprops.split('\n');
-    const temTecnologia = linhasDelprops.some(linha =>
-        /^liquido\.dados\.lincones\.tecnologia\s*=\s*.+/.test(linha.replace(/\/\/.*$/, '').trim())
-    );
-    const temCaminho = linhasDelprops.some(linha =>
-        /^liquido\.dados\.lincones\.caminho\s*=\s*.+/.test(linha.replace(/\/\/.*$/, '').trim())
-    );
+    const { temTecnologia, temCaminho } = analisarConfiguracaoLinconesDelprops(conteudoDelprops);
 
     if (!temTecnologia || !temCaminho) {
-        const mensagem = "Suporte a LinConEs não parece estar configurado apropriadamente. Verifique se seu arquivo `configuracao.delprops` na raiz do seu projeto possui entradas `liquido.dados.lincones.tecnologia` e `liquido.dados.lincones.caminho` com valores válidos.";
         for (const { indice, texto } of linhasComLincones) {
-            diagnosticos.push(new vscode.Diagnostic(
+            const diagnostico = new vscode.Diagnostic(
                 new vscode.Range(indice, 0, indice, texto.length),
-                mensagem,
+                MENSAGEM_AVISO_LINCONES,
                 vscode.DiagnosticSeverity.Warning
-            ));
+            );
+            diagnostico.code = CODIGO_DIAGNOSTICO_LINCONES;
+            diagnosticos.push(diagnostico);
         }
     }
 
