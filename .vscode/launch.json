@@ -89,6 +89,26 @@
           "name": "Testar Extensão no Navegador",
           "url": "http://localhost:3000",
           "webRoot": "${workspaceFolder}"
+        },
+        {
+          "name": "Delegua > Depurar executável compilado",
+          "type": "lldb",
+          "request": "launch",
+          "program": "${input:caminhoExecutavel}",
+          "args": [],
+          "cwd": "${workspaceFolder}",
+          "sourceLanguages": ["c"],
+          "initCommands": [
+            "settings set target.process.thread.step-avoid-regexp ^delegua_"
+          ]
+        }
+    ],
+    "inputs": [
+        {
+            "id": "caminhoExecutavel",
+            "type": "promptString",
+            "description": "Caminho completo do executável compilado com -g / --debug",
+            "default": "${workspaceFolder}/exemplos/algoritmos/fibonacci.exe"
         }
     ]
 }
